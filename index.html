@@ -3,326 +3,874 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>WebNikel Morowali — Pendataan Perusahaan & Denah Sketsa IUP Nikel</title>
-  <meta name="description" content="Portal pendataan perusahaan pertambangan nikel Kabupaten Morowali, Sulawesi Tengah. Dilengkapi peta interaktif GIS, denah gambar sketsa IUP per perusahaan, daftar SK IUP, dan data kepemilikan saham berbasis rujukan publik Kementerian ESDM." />
+  <title>WebNikel Morowali — Portal GIS IUP Nikel (Resmi, Dicabut &amp; Pantauan Satelit)</title>
+  <meta name="description" content="Portal WebGIS bergaya MOMI Minerba ESDM untuk memantau IUP nikel resmi, IUP dicabut, penindakan tambang ilegal/luar IUP, dan pengecekan bukaan lahan via citra satelit di Kabupaten Morowali, Sulawesi Tengah." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
   <link rel="stylesheet" href="styles.css" />
 </head>
-<body>
-  <header class="site-header">
-    <div class="container header-inner">
-      <a href="#top" class="brand">
-        <div class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 32 32" width="24" height="24" fill="none">
-            <path d="M16 3L28 9.5V22.5L16 29L4 22.5V9.5L16 3Z" stroke="currentColor" stroke-width="2.2" fill="currentColor" fill-opacity="0.16" />
-            <path d="M16 3V16M16 16L28 9.5M16 16L4 9.5M16 16V29" stroke="currentColor" stroke-width="1.6" stroke-opacity="0.7" />
+<body class="portal-body">
+  <!-- ===== ESDM / MOMI STYLE HEADER BAR (#8B4513 SaddleBrown + Cyan/Gold accents) ===== -->
+  <header class="momi-header">
+    <div class="momi-header-left">
+      <button id="btnMobilePanel" class="hdr-icon-btn mobile-only" type="button" aria-label="Buka panel layer">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M4 6h16M4 12h16M4 18h16" stroke-linecap="round" />
+        </svg>
+      </button>
+      <a href="#gis" class="momi-brand" data-portal-tab="gis">
+        <div class="momi-emblem" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="22" height="22" fill="none">
+            <path d="M16 2.5L28.5 9.5V22.5L16 29.5L3.5 22.5V9.5L16 2.5Z" fill="#FFB300" fill-opacity="0.24" stroke="#FFB300" stroke-width="2" />
+            <path d="M16 2.5V16M16 16L28.5 9.5M16 16L3.5 9.5M16 16V29.5" stroke="#FFFFFF" stroke-width="1.4" stroke-opacity="0.85" />
           </svg>
         </div>
-        <div class="brand-text">
-          <span class="brand-title">WebNikel <span class="brand-accent">Morowali</span></span>
-          <span class="brand-subtitle">Database Perusahaan &amp; Denah Sketsa IUP · Sulteng</span>
+        <div class="momi-brand-text">
+          <span class="momi-brand-title">WebNikel Morowali <span class="momi-tag">GIS Portal</span></span>
+          <span class="momi-brand-sub">Mineral &amp; Nikel · Adaptasi Minerba One Map Indonesia</span>
         </div>
       </a>
+    </div>
 
-      <nav class="main-nav" aria-label="Navigasi utama">
-        <a href="#peta-denah">Peta &amp; Denah</a>
-        <a href="#analitik">Analitik</a>
-        <a href="#direktori">Direktori IUP</a>
-        <a href="#sumber-esdm">Sumber ESDM</a>
-      </nav>
+    <nav class="momi-nav" aria-label="Menu utama portal">
+      <button class="momi-nav-btn active" type="button" data-portal-tab="gis">
+        <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8">
+          <path d="M3 5l5-2 4 2 5-2v12l-5 2-4-2-5 2V5z" stroke-linejoin="round" />
+          <path d="M8 3v12M12 5v12" />
+        </svg>
+        <span>Peta GIS</span>
+      </button>
+      <button class="momi-nav-btn" type="button" data-portal-tab="satelit">
+        <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8">
+          <circle cx="10" cy="10" r="7" />
+          <path d="M10 3v14M3 10h14" />
+        </svg>
+        <span>Cek Satelit</span>
+      </button>
+      <button class="momi-nav-btn" type="button" data-portal-tab="direktori">
+        <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8">
+          <path d="M4 5h12M4 10h12M4 15h8" stroke-linecap="round" />
+        </svg>
+        <span>Resmi vs Ilegal</span>
+        <span class="nav-pill-alert" id="navIllegalCount">0</span>
+      </button>
+      <button class="momi-nav-btn" type="button" data-portal-tab="denah">
+        <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8">
+          <rect x="3" y="3" width="14" height="14" rx="2" />
+          <path d="M3 8h14M8 8v9" />
+        </svg>
+        <span>Denah Sketsa</span>
+      </button>
+      <button class="momi-nav-btn" type="button" data-portal-tab="panduan">
+        <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8">
+          <circle cx="10" cy="10" r="7" />
+          <path d="M10 9v5M10 6.5h.01" stroke-linecap="round" />
+        </svg>
+        <span>Analitik &amp; Sumber</span>
+      </button>
+    </nav>
 
-      <div class="header-actions">
-        <button id="btnAddCompany" class="btn btn-primary" type="button">
-          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M10 4v12M4 10h12" stroke-linecap="round" />
-          </svg>
-          <span>Tambah Data</span>
-        </button>
-      </div>
+    <div class="momi-header-right">
+      <button id="btnHdrAdd" class="hdr-icon-btn" type="button" title="Tambah Data Perusahaan / Temuan">
+        <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M10 4v12M4 10h12" stroke-linecap="round" />
+        </svg>
+        <span class="hdr-btn-label">Tambah</span>
+      </button>
+      <button id="btnHdrLayers" class="hdr-icon-btn" type="button" title="Peta Aktif / Layer" data-open-side="layers">
+        <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8">
+          <path d="M10 3l7 4-7 4-7-4 7-4z" stroke-linejoin="round" />
+          <path d="M3 10.5l7 4 7-4M3 14l7 4 7-4" stroke-linejoin="round" />
+        </svg>
+      </button>
+      <button id="btnHdrLegend" class="hdr-icon-btn" type="button" title="Legenda Peta" data-open-side="legend">
+        <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8">
+          <rect x="3" y="4" width="4" height="4" rx="0.8" />
+          <path d="M10 6h7" stroke-linecap="round" />
+          <rect x="3" y="12" width="4" height="4" rx="0.8" />
+          <path d="M10 14h7" stroke-linecap="round" />
+        </svg>
+      </button>
+      <button id="btnHdrInfo" class="hdr-icon-btn" type="button" title="Informasi & Sumber Portal" data-open-side="info">
+        <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8">
+          <circle cx="10" cy="10" r="7" />
+          <path d="M10 9v5M10 6.5h.01" stroke-linecap="round" />
+        </svg>
+      </button>
     </div>
   </header>
 
-  <main id="top" class="container main-content">
-    <!-- Hero Intro -->
-    <section class="hero-strip">
-      <div class="hero-copy">
-        <div class="eyebrow">
-          <span class="pulse-dot"></span>
-          <span>Kabupaten Morowali, Sulawesi Tengah · Komoditas Nikel</span>
-        </div>
-        <h1>Pendataan Perusahaan, Daftar IUP &amp; Denah Sketsa Tambang Nikel</h1>
-        <p>
-          Menyajikan profil perusahaan nikel, lokasi operasional, rincian Surat Keputusan (SK) IUP, struktur pemilik/pemegang saham, serta <strong>denah gambar sketsa IUP per perusahaan</strong> yang dirujuk dari sumber publik Kementerian ESDM (MODI/MOMI), DPMPTSP Sulteng, BEI, dan Ditjen AHU.
-        </p>
-      </div>
-      <div class="hero-meta-card">
-        <div class="meta-row">
-          <span class="meta-label">Status Sumber Data</span>
-          <span class="badge badge-teal">Rujukan Publik ESDM</span>
-        </div>
-        <div class="meta-row">
-          <span class="meta-label">Status Poligon Peta</span>
-          <span class="badge badge-amber">Sketsa Ilustratif</span>
-        </div>
-        <div class="meta-row">
-          <span class="meta-label">Pembaruan Dataset</span>
-          <span class="mono-val" id="metaUpdated">Desember 2026</span>
-        </div>
-        <div class="meta-note">
-          Endpoint GIS internal MOMI ESDM mensyaratkan token resmi (HTTP 499). Poligon diskalakan proporsional terhadap luas hektare &amp; koordinat desa referensi.
-        </div>
-      </div>
-    </section>
+  <!-- ===== PORTAL WORKSPACE ===== -->
+  <main class="portal-main">
+    <!-- ==================== VIEW 1: PETA GIS (FULLSCREEN MOMI VIEWER) ==================== -->
+    <section id="viewGis" class="portal-view active" aria-label="Peta WebGIS IUP Nikel Morowali">
+      <div class="gis-stage">
+        <!-- Map Canvas -->
+        <div id="morowaliMap" class="gis-map-canvas"></div>
 
-    <!-- KPI Cards -->
-    <section class="kpi-grid" aria-label="Ringkasan statistik">
-      <article class="kpi-card">
-        <div class="kpi-label">Perusahaan Terdata</div>
-        <div class="kpi-value" id="kpiCompanies">0</div>
-        <div class="kpi-sub" id="kpiCompaniesSub">dari 16 entitas referensi</div>
-      </article>
-      <article class="kpi-card">
-        <div class="kpi-label">Total Daftar IUP / Blok</div>
-        <div class="kpi-value" id="kpiIups">0</div>
-        <div class="kpi-sub">IUP Operasi Produksi &amp; IUPK</div>
-      </article>
-      <article class="kpi-card">
-        <div class="kpi-label">Total Luas Konsesi</div>
-        <div class="kpi-value"><span id="kpiArea">0</span> <small>ha</small></div>
-        <div class="kpi-sub" id="kpiAreaKm">≈ 0 km² wilayah izin</div>
-      </article>
-      <article class="kpi-card">
-        <div class="kpi-label">Pemilik Tercatat Publik</div>
-        <div class="kpi-value" id="kpiOwners">0</div>
-        <div class="kpi-sub">Sisanya perlu akses AHU / MODI</div>
-      </article>
-    </section>
-
-    <!-- Filter & Search Bar -->
-    <section class="filter-panel" id="peta-denah" aria-label="Filter dan pencarian">
-      <div class="filter-row">
-        <div class="search-wrap">
-          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="9" cy="9" r="6" />
-            <path d="M13.5 13.5L17.5 17.5" stroke-linecap="round" />
-          </svg>
-          <input id="searchInput" type="search" placeholder="Cari nama PT, nomor SK IUP, desa, atau nama pemilik..." autocomplete="off" />
-        </div>
-
-        <select id="filterKecamatan" aria-label="Filter kecamatan">
-          <option value="">Semua Kecamatan</option>
-          <option value="Bahodopi">Bahodopi</option>
-          <option value="Bungku Pesisir">Bungku Pesisir</option>
-          <option value="Bungku Timur">Bungku Timur</option>
-          <option value="Bungku Tengah">Bungku Tengah</option>
-        </select>
-
-        <select id="filterStatus" aria-label="Filter status izin">
-          <option value="">Semua Status Izin</option>
-          <option value="iupk">IUPK Nasional</option>
-          <option value="aktif">IUP OP Aktif</option>
-          <option value="evaluasi">Catatan Evaluasi / Sengketa</option>
-        </select>
-
-        <select id="filterOwnership" aria-label="Filter keterbukaan pemilik">
-          <option value="">Semua Kepemilikan</option>
-          <option value="publik">Pemilik Tercatat Publik</option>
-          <option value="tertutup">Tertutup / Perlu AHU &amp; MODI</option>
-        </select>
-
-        <button id="btnResetFilters" class="btn btn-ghost" type="button">Reset</button>
-      </div>
-    </section>
-
-    <!-- Main Map & Blueprint Denah Section -->
-    <section class="card map-section">
-      <div class="card-header map-header">
-        <div>
-          <h2>Peta Interaktif &amp; Denah Gambar Sketsa IUP</h2>
-          <p class="muted">Pilih mode <strong>Peta Satelit/Topografi</strong> untuk posisi geografis Morowali atau <strong>Denah Gambar Blueprint</strong> untuk melihat sketsa IUP dan nama pemilik langsung di atas lembar denah.</p>
-        </div>
-
-        <div class="segmented" role="tablist" aria-label="Mode tampilan peta">
-          <button id="tabGeoMap" class="seg-btn active" type="button" role="tab" aria-selected="true">
-            <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8">
-              <path d="M3 5l5-2 4 2 5-2v12l-5 2-4-2-5 2V5z" stroke-linejoin="round" />
-              <path d="M8 3v12M12 5v12" />
-            </svg>
-            <span>Peta GIS</span>
-          </button>
-          <button id="tabBlueprint" class="seg-btn" type="button" role="tab" aria-selected="false">
-            <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8">
-              <rect x="3" y="3" width="14" height="14" rx="2" />
-              <path d="M3 8h14M8 8v9" />
-            </svg>
-            <span>Denah Gambar IUP &amp; Pemilik</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- GIS Map View -->
-      <div id="geoMapView" class="map-view-pane">
-        <div class="map-toolbar">
-          <div class="basemap-group" aria-label="Pilih peta dasar">
-            <span class="toolbar-label">Basemap:</span>
-            <button class="chip active" data-basemap="topo" type="button">Topografi</button>
-            <button class="chip" data-basemap="satellite" type="button">Citra Satelit</button>
-            <button class="chip" data-basemap="osm" type="button">Peta Jalan</button>
-          </div>
-          <div class="toolbar-right">
-            <label class="toggle-inline">
-              <input id="toggleImip" type="checkbox" checked />
-              <span>Tampilkan PT IMIP</span>
-            </label>
-            <button id="btnFitBounds" class="btn btn-sm btn-ghost" type="button">Fit Semua IUP</button>
+        <!-- Swipe Divider Overlay (visible when Banding Satelit is active on main map) -->
+        <div id="mainSwipeUI" class="swipe-ui hidden">
+          <div class="swipe-badge swipe-badge-left" id="mainSwipeLabelLeft">Sentinel-2 (2020)</div>
+          <div class="swipe-badge swipe-badge-right" id="mainSwipeLabelRight">Citra Terbaru (Esri)</div>
+          <div id="mainSwipeLine" class="swipe-divider" style="left: 50%">
+            <button id="mainSwipeHandle" class="swipe-handle" type="button" aria-label="Geser pembanding citra satelit">
+              <span>&#9664;</span><span>&#9654;</span>
+            </button>
           </div>
         </div>
-        <div class="map-layout">
-          <div id="morowaliMap" class="leaflet-container-box" aria-label="Peta interaktif IUP nikel Morowali"></div>
-          <aside class="map-side-legend" aria-label="Daftar perusahaan pada peta">
-            <div class="legend-head">
-              <strong>Indeks Blok IUP</strong>
-              <span id="legendCount" class="mono-val">16 PT</span>
+
+        <!-- Top-Left ArcGIS Search Bar + 5 Floating Dark Toolbar Buttons (authentic MOMI/ESDM layout) -->
+        <div class="gis-tl-stack">
+          <form id="gisSearchForm" class="gis-search-box" role="search">
+            <input id="gisSearchInput" type="search" placeholder="Cari PT, SK IUP, Desa, atau Lat, Lng..." autocomplete="off" />
+            <button class="gis-search-submit" type="submit" title="Cari lokasi / koordinat">
+              <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2">
+                <circle cx="9" cy="9" r="5.5" />
+                <path d="M13.5 13.5L17 17" stroke-linecap="round" />
+              </svg>
+            </button>
+            <div id="gisSearchResults" class="gis-search-results hidden"></div>
+          </form>
+
+          <div class="gis-tool-row" role="toolbar" aria-label="Alat peta GIS">
+            <button id="toolBasemap" class="map-widget-btn" type="button" title="Peta Dasar (Basemap Gallery)">
+              <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8">
+                <rect x="2.5" y="2.5" width="6.5" height="6.5" rx="1" />
+                <rect x="11" y="2.5" width="6.5" height="6.5" rx="1" />
+                <rect x="2.5" y="11" width="6.5" height="6.5" rx="1" />
+                <rect x="11" y="11" width="6.5" height="6.5" rx="1" />
+              </svg>
+            </button>
+            <button id="toolSwipe" class="map-widget-btn" type="button" title="Bandingkan Citra Satelit 2020 vs Terbaru (Swipe)">
+              <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8">
+                <rect x="2.5" y="3.5" width="15" height="13" rx="1.5" />
+                <path d="M10 2v16M7 10H5m10 0h-2" stroke-linecap="round" />
+              </svg>
+            </button>
+            <button id="toolCheckPoint" class="map-widget-btn" type="button" title="Cek Titik Koordinat (Masuk IUP Resmi / Ilegal?)">
+              <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M10 18s6-5.2 6-9.5a6 6 0 10-12 0C4 12.8 10 18 10 18z" />
+                <circle cx="10" cy="8.5" r="2.2" />
+              </svg>
+            </button>
+            <button id="toolMeasure" class="map-widget-btn" type="button" title="Pengukuran Jarak &amp; Luas Area (Ha)">
+              <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M3 13L13 3l4 4L7 17H3v-4z" stroke-linejoin="round" />
+                <path d="M10 6l2 2M7.5 8.5l2 2" stroke-linecap="round" />
+              </svg>
+            </button>
+            <button id="toolMarkFinding" class="map-widget-btn" type="button" title="Tandai Temuan Bukaan Lahan Baru di Citra Satelit">
+              <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M10 3L2.5 16.5h15L10 3z" stroke-linejoin="round" />
+                <path d="M10 8.5v4M10 14.5h.01" stroke-linecap="round" />
+              </svg>
+            </button>
+          </div>
+
+          <!-- Active Tool Status Banner -->
+          <div id="toolModeBanner" class="tool-mode-banner hidden">
+            <span id="toolModeText">Mode aktif</span>
+            <button id="toolModeFinish" class="btn-mini-light hidden" type="button">Hitung / Tutup</button>
+            <button id="toolModeCancel" class="btn-mini-light" type="button">Selesai</button>
+          </div>
+
+          <!-- Floating Basemap Gallery Card (MOMI style) -->
+          <div id="basemapPanel" class="floating-momi-card hidden">
+            <div class="floating-card-head">
+              <span>Peta Dasar</span>
+              <button id="btnCloseBasemap" class="card-x-btn" type="button" aria-label="Tutup">&times;</button>
             </div>
-            <div id="mapLegendList" class="legend-list"></div>
-          </aside>
+            <div class="basemap-grid">
+              <button class="bm-card active" type="button" data-basemap="satellite">
+                <div class="bm-thumb bm-sat"></div>
+                <span>Citra Satelit Esri</span>
+              </button>
+              <button class="bm-card" type="button" data-basemap="s2_2024">
+                <div class="bm-thumb bm-s2-24"></div>
+                <span>Sentinel-2 (2024)</span>
+              </button>
+              <button class="bm-card" type="button" data-basemap="s2_2020">
+                <div class="bm-thumb bm-s2-20"></div>
+                <span>Sentinel-2 (2020)</span>
+              </button>
+              <button class="bm-card" type="button" data-basemap="topo">
+                <div class="bm-thumb bm-topo"></div>
+                <span>Topografi SRTM</span>
+              </button>
+              <button class="bm-card" type="button" data-basemap="osm">
+                <div class="bm-thumb bm-osm"></div>
+                <span>Peta Jalan OSM</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Quick Result Card for Point Check / Measure -->
+          <div id="pointCheckCard" class="floating-momi-card point-check-card hidden">
+            <div class="floating-card-head">
+              <span id="pointCheckTitle">Hasil Cek Koordinat IUP</span>
+              <button id="btnClosePointCheck" class="card-x-btn" type="button" aria-label="Tutup">&times;</button>
+            </div>
+            <div id="pointCheckBody" class="floating-card-body"></div>
+          </div>
+        </div>
+
+        <!-- Compact Quick Summary Pill (Top-Center/Left-Offset, desktop friendly) -->
+        <div class="gis-summary-chips" aria-label="Ringkasan status IUP">
+          <button class="sum-chip chip-resmi" type="button" data-quick-status="resmi">
+            <span class="dot"></span><strong id="chipResmiCount">10</strong> Resmi
+          </button>
+          <button class="sum-chip chip-eval" type="button" data-quick-status="evaluasi">
+            <span class="dot"></span><strong id="chipEvalCount">9</strong> Evaluasi/PPKH
+          </button>
+          <button class="sum-chip chip-revoked" type="button" data-quick-status="dicabut">
+            <span class="dot"></span><strong id="chipDicabutCount">4</strong> Dicabut
+          </button>
+          <button class="sum-chip chip-illegal" type="button" data-quick-status="ilegal">
+            <span class="dot"></span><strong id="chipIlegalCount">8</strong> Kasus/Pantau
+          </button>
+        </div>
+
+        <!-- Bottom-Left Vertical Stack (MOMI style: Fullscreen, My Location, Home, Zoom +/-) -->
+        <div class="gis-bl-stack">
+          <button id="btnMapFullscreen" class="map-widget-btn btn-sm-sq" type="button" title="Layar Penuh">
+            <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9">
+              <path d="M3 7V3h4M17 7V3h-4M3 13v4h4M17 13v4h-4" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <button id="btnMapLocate" class="map-widget-btn btn-sm-sq" type="button" title="Lokasi Saya">
+            <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9">
+              <circle cx="10" cy="10" r="4.5" />
+              <path d="M10 2v3M10 15v3M2 10h3M15 10h3" stroke-linecap="round" />
+            </svg>
+          </button>
+          <button id="btnMapHome" class="map-widget-btn btn-sm-sq" type="button" title="Jangkauan Default (Fit Morowali)">
+            <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9">
+              <path d="M3 9.5L10 3l7 6.5V17h-5v-5H8v5H3V9.5z" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <div class="zoom-pill-group">
+            <button id="btnZoomIn" class="map-widget-btn btn-sm-sq" type="button" title="Perbesar">+</button>
+            <button id="btnZoomOut" class="map-widget-btn btn-sm-sq" type="button" title="Perkecil">&minus;</button>
+          </div>
+
+          <div class="coord-pill" id="coordReadout" title="Koordinat kursor (klik untuk cek titik)">
+            <span class="coord-scale" id="scaleReadout">Z: 10</span>
+            <span class="coord-text" id="cursorCoordText">Gerakkan mouse pada peta</span>
+          </div>
+        </div>
+
+        <!-- Bottom-Center Collapsible Attribute Table Drawer (authentic Web AppBuilder!) -->
+        <div id="attrDrawer" class="attr-drawer collapsed">
+          <button id="btnToggleAttrDrawer" class="attr-drawer-tab" type="button">
+            <span id="attrDrawerIcon">&#9650;</span>
+            <span>Tabel Atribut (IUP Resmi, Dicabut &amp; Kasus Ilegal)</span>
+          </button>
+          <div class="attr-drawer-body">
+            <div class="attr-toolbar">
+              <div class="attr-tab-group">
+                <button class="attr-tab active" type="button" data-attr-tab="iup">Daftar IUP (Resmi / Evaluasi / Dicabut)</button>
+                <button class="attr-tab" type="button" data-attr-tab="ilegal">Daftar Ilegal / Luar IUP / Satgas PKH</button>
+              </div>
+              <div class="attr-toolbar-right">
+                <button id="btnAttrExportCsv" class="btn-esdm-outline btn-xs" type="button">Ekspor CSV</button>
+                <a href="data/morowali-iup.geojson" download="morowali-iup-lengkap.geojson" class="btn-esdm-outline btn-xs">Unduh GeoJSON</a>
+              </div>
+            </div>
+            <div class="attr-table-scroll">
+              <table class="momi-mini-table" id="attrMiniTable">
+                <thead id="attrTableHead"></thead>
+                <tbody id="attrTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right-Docked Sidebar Panel (MOMI / geoportal.esdm.go.id style!) -->
+        <aside id="rightDock" class="momi-right-dock" aria-label="Panel Kontrol Peta">
+          <div class="dock-titlebar">
+            <span id="dockTitle">Peta Aktif</span>
+            <div class="dock-titlebar-actions">
+              <button id="btnDockCollapse" class="card-x-btn" type="button" title="Ciutkan / Perluas">&minus;</button>
+              <button id="btnDockClose" class="card-x-btn" type="button" title="Tutup Panel">&times;</button>
+            </div>
+          </div>
+
+          <div class="dock-tabs" role="tablist">
+            <button class="dock-tab active" type="button" data-side-tab="layers">Layer</button>
+            <button class="dock-tab" type="button" data-side-tab="list">Daftar</button>
+            <button class="dock-tab" type="button" data-side-tab="legend">Legenda</button>
+            <button class="dock-tab" type="button" data-side-tab="info">Info</button>
+          </div>
+
+          <div class="dock-content">
+            <!-- Tab: Layers (Peta Aktif) -->
+            <div id="sidePaneLayers" class="side-pane active">
+              <div class="layer-section-label">Lapisan Data Spasial IUP</div>
+              <label class="layer-item">
+                <input type="checkbox" id="lyrResmi" checked />
+                <span class="swatch sw-resmi"></span>
+                <span class="layer-item-text">
+                  <strong>IUP Resmi Aktif (IUPK &amp; IUP OP)</strong>
+                  <small>Terdaftar di MODI/DPMPTSP/BEI</small>
+                </span>
+              </label>
+              <label class="layer-item">
+                <input type="checkbox" id="lyrEvaluasi" checked />
+                <span class="swatch sw-eval"></span>
+                <span class="layer-item-text">
+                  <strong>IUP Resmi · Evaluasi / Penindakan</strong>
+                  <small>Catatan PPKH, DAS, sengketa, penyidikan RKAB</small>
+                </span>
+              </label>
+              <label class="layer-item">
+                <input type="checkbox" id="lyrDicabut" checked />
+                <span class="swatch sw-dicabut"></span>
+                <span class="layer-item-text">
+                  <strong>IUP Dicabut (Tidak Berlaku)</strong>
+                  <small>SK Pencabutan BKPM &amp; ESDM (18 Feb 2022)</small>
+                </span>
+              </label>
+              <label class="layer-item">
+                <input type="checkbox" id="lyrIlegal" checked />
+                <span class="swatch sw-ilegal"></span>
+                <span class="layer-item-text">
+                  <strong>Zona Ilegal / Luar IUP / Tanpa PPKH</strong>
+                  <small>Penindakan Satgas PKH, Gakkum, Polda &amp; Kejati</small>
+                </span>
+              </label>
+              <label class="layer-item">
+                <input type="checkbox" id="lyrPantau" checked />
+                <span class="swatch sw-pantau"></span>
+                <span class="layer-item-text">
+                  <strong>Zona Pantauan Citra Satelit</strong>
+                  <small>Area latihan cek bukaan lahan (bukan tuduhan)</small>
+                </span>
+              </label>
+              <label class="layer-item">
+                <input type="checkbox" id="lyrUserFindings" checked />
+                <span class="swatch sw-pin"></span>
+                <span class="layer-item-text">
+                  <strong>Temuan Satelit Saya (Lokal)</strong>
+                  <small>Titik yang Anda tandai di browser</small>
+                </span>
+              </label>
+
+              <div class="layer-section-label" style="margin-top:12px">Infrastruktur &amp; Referensi</div>
+              <label class="layer-item">
+                <input type="checkbox" id="lyrLandmarks" checked />
+                <span class="swatch sw-imip"></span>
+                <span class="layer-item-text">
+                  <strong>Kawasan PT IMIP &amp; Cagar Alam</strong>
+                  <small>Penanda hilirisasi &amp; zona konservasi referensi</small>
+                </span>
+              </label>
+              <label class="layer-item">
+                <input type="checkbox" id="lyrLabels" />
+                <span class="swatch sw-label">AB</span>
+                <span class="layer-item-text">
+                  <strong>Tampilkan Label Nama Blok</strong>
+                  <small>Menampilkan singkatan PT langsung di poligon</small>
+                </span>
+              </label>
+
+              <div class="dock-callout">
+                <strong>Cara Cepat Cek Lahan Tanpa IUP:</strong>
+                <p>Klik ikon <b>Banding Satelit</b> di kiri atas untuk menggeser citra <b>2020 vs terbaru</b>, lalu aktifkan <b>Cek Titik IUP</b> dan klik di area tanah cokelat kemerahan.</p>
+                <button class="btn-esdm-primary btn-xs" type="button" data-portal-tab="satelit">Buka Studio Cek Satelit &rarr;</button>
+              </div>
+            </div>
+
+            <!-- Tab: List (Indeks Perusahaan & Kasus) -->
+            <div id="sidePaneList" class="side-pane hidden">
+              <div class="side-filter-pills">
+                <button class="f-pill active" type="button" data-side-filter="all">Semua</button>
+                <button class="f-pill" type="button" data-side-filter="resmi">Resmi</button>
+                <button class="f-pill" type="button" data-side-filter="evaluasi">Evaluasi</button>
+                <button class="f-pill" type="button" data-side-filter="dicabut">Dicabut</button>
+                <button class="f-pill" type="button" data-side-filter="ilegal">Ilegal/Kasus</button>
+              </div>
+              <div id="sideIndexList" class="side-index-list"></div>
+            </div>
+
+            <!-- Tab: Legend (Legenda) -->
+            <div id="sidePaneLegend" class="side-pane hidden">
+              <div class="legend-group-title">Klasifikasi Status Hukum IUP</div>
+              <div class="leg-row">
+                <span class="swatch sw-iupk"></span>
+                <div><strong>IUPK Nasional Aktif</strong><small>Izin Usaha Pertambangan Khusus (perpanjangan KK)</small></div>
+              </div>
+              <div class="leg-row">
+                <span class="swatch sw-resmi"></span>
+                <div><strong>IUP OP Resmi Aktif</strong><small>Terdaftar resmi di arsip ESDM / DPMPTSP / BEI</small></div>
+              </div>
+              <div class="leg-row">
+                <span class="swatch sw-eval"></span>
+                <div><strong>IUP Resmi · Catatan Evaluasi / Sanksi</strong><small>Memiliki SK IUP namun tercatat pengawasan PPKH, DAS, sengketa, atau penyidikan RKAB</small></div>
+              </div>
+              <div class="leg-row">
+                <span class="swatch sw-dicabut"></span>
+                <div><strong>IUP Dicabut / Tidak Berlaku</strong><small>Dicabut BKPM/ESDM (18 Feb 2022) — dilarang menambang tanpa SK reaktivasi</small></div>
+              </div>
+              <div class="legend-group-title" style="margin-top:12px">Zona Penindakan &amp; Deteksi Satelit</div>
+              <div class="leg-row">
+                <span class="swatch sw-ilegal"></span>
+                <div><strong>Ilegal / Luar IUP / Tanpa PPKH</strong><small>Kasus penindakan resmi Satgas PKH, Gakkum Kemenhut, Polda, atau penyidikan Kejati</small></div>
+              </div>
+              <div class="leg-row">
+                <span class="swatch sw-pantau"></span>
+                <div><strong>Zona Pantauan Satelit (Mandiri)</strong><small>Referensi cek visual citra satelit — bukan tuduhan hukum</small></div>
+              </div>
+              <div class="leg-row">
+                <span class="swatch sw-pin"></span>
+                <div><strong>Pin Temuan Satelit Pengguna</strong><small>Tersimpan lokal di browser Anda untuk tindak lanjut</small></div>
+              </div>
+              <div class="leg-row">
+                <span class="swatch sw-imip"></span>
+                <div><strong>Kawasan Industri PT IMIP</strong><small>Lokasi smelter terintegrasi Bahodopi</small></div>
+              </div>
+              <div class="dock-note-box">
+                <strong>Penting:</strong> Poligon pada portal ini adalah <em>sketsa ilustratif</em> berbasis koordinat desa &amp; luas hektare publik (endpoint GIS internal MOMI memerlukan token HTTP 499).
+              </div>
+            </div>
+
+            <!-- Tab: Info -->
+            <div id="sidePaneInfo" class="side-pane hidden">
+              <div class="info-logo-block">
+                <div class="momi-emblem big">
+                  <svg viewBox="0 0 32 32" width="28" height="28" fill="none">
+                    <path d="M16 2.5L28.5 9.5V22.5L16 29.5L3.5 22.5V9.5L16 2.5Z" fill="#FFB300" fill-opacity="0.24" stroke="#8B4513" stroke-width="2" />
+                    <path d="M16 2.5V16M16 16L28.5 9.5M16 16L3.5 9.5M16 16V29.5" stroke="#8B4513" stroke-width="1.4" />
+                  </svg>
+                </div>
+                <h3>WebNikel Morowali</h3>
+                <p>Portal GIS IUP Nikel Kabupaten Morowali</p>
+              </div>
+              <p class="small-p">
+                Antarmuka disesuaikan dengan portal resmi <strong>Minerba One Map Indonesia (MOMI)</strong> &amp; <strong>ESDM One Map</strong> untuk memudahkan pemantauan izin resmi vs aktivitas ilegal / tidak terdaftar.
+              </p>
+              <div class="info-kv">
+                <span>Pembaruan Dataset:</span> <strong id="metaUpdated">Desember 2026</strong>
+              </div>
+              <div class="info-kv">
+                <span>Status Poligon:</span> <strong>Sketsa Ilustratif</strong>
+              </div>
+              <div class="info-kv">
+                <span>Citra Pembanding:</span> <strong>Sentinel-2 (2020/2024) &amp; Esri</strong>
+              </div>
+              <div class="info-links">
+                <a href="https://momi.minerba.esdm.go.id/gisportal/home/" target="_blank" rel="noopener">Portal Resmi MOMI ESDM &#8599;</a>
+                <a href="https://modi.esdm.go.id" target="_blank" rel="noopener">Cek SK Resmi di MODI ESDM &#8599;</a>
+                <a href="https://pengaduan.gakkumlhk.go.id" target="_blank" rel="noopener">Pengaduan Gakkum Kemenhut &#8599;</a>
+                <a href="https://ahu.go.id" target="_blank" rel="noopener">Cek Akta &amp; Pemilik di AHU &#8599;</a>
+              </div>
+            </div>
+          </div>
+        </aside>
+
+        <!-- Reopen Panel Button (shown when right dock is closed) -->
+        <button id="btnReopenDock" class="reopen-dock-btn hidden" type="button" title="Buka Panel Layer & Legenda">
+          &#9776; Layer &amp; Legenda
+        </button>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: CEK SATELIT & LAHAN ==================== -->
+    <section id="viewSatelit" class="portal-view hidden" aria-label="Studio Cek Citra Satelit dan Verifikasi Koordinat">
+      <div class="momi-hero-band">
+        <div class="portal-container hero-band-inner">
+          <div>
+            <span class="hero-eyebrow">Studio Pemantauan Citra Satelit</span>
+            <h1>Cara Mengecek Lahan Baru Dibuka Tanpa Izin IUP</h1>
+            <p>
+              Bandingkan citra satelit <strong>sebelum (2020)</strong> vs <strong>terbaru</strong> dengan garis batas IUP resmi di atasnya. Geser pembanding untuk mendeteksi bukaan tanah laterit kemerahan di luar konsesi, lalu cek koordinat atau tandai temuan Anda.
+            </p>
+          </div>
+          <div class="hero-quick-jumps">
+            <span class="qj-label">Lompat ke Lokasi Hotspot:</span>
+            <button class="btn-hero-chip" type="button" data-sat-jump="-3.068,122.214,13">Bukaan Luar IUP BMU (Laroenai)</button>
+            <button class="btn-hero-chip" type="button" data-sat-jump="-2.875,122.025,12">Hulu DAS Bahodopi</button>
+            <button class="btn-hero-chip" type="button" data-sat-jump="-2.826,122.150,12">Koridor PT IMIP / Fatufia</button>
+            <button class="btn-hero-chip" type="button" data-sat-jump="-2.742,122.058,12">Koridor Lele – Dampala (DSMI)</button>
+          </div>
         </div>
       </div>
 
-      <!-- Full Blueprint Denah View -->
-      <div id="blueprintView" class="map-view-pane hidden">
-        <div class="map-toolbar">
-          <div class="toolbar-label-group">
-            <span class="badge badge-teal">Lembar Denah Kolektif</span>
-            <span class="muted small-text">Sketsa blok IUP per perusahaan beserta nama pemilik/pemegang saham terintegrasi di dalam denah gambar. Klik kartu denah untuk memperbesar &amp; mengunduh SVG satuan.</span>
+      <div class="portal-container view-pad">
+        <!-- Swipe Map Card -->
+        <div class="momi-card">
+          <div class="momi-card-head sat-head">
+            <div>
+              <h2>Pembanding Citra Satelit Sebelum vs Sesudah (Swipe)</h2>
+              <p class="muted">Garis biru/hijau = IUP Resmi · Garis abu putus-putus = IUP Dicabut · Garis merah = Zona Penindakan / Luar IUP.</p>
+            </div>
+            <div class="sat-controls">
+              <label class="inline-select">
+                <span>Kiri (Lama):</span>
+                <select id="satLeftLayer">
+                  <option value="s2_2020" selected>Sentinel-2 (2020)</option>
+                  <option value="s2_2021">Sentinel-2 (2021)</option>
+                  <option value="s2_2022">Sentinel-2 (2022)</option>
+                  <option value="s2_2023">Sentinel-2 (2023)</option>
+                </select>
+              </label>
+              <label class="inline-select">
+                <span>Kanan (Baru):</span>
+                <select id="satRightLayer">
+                  <option value="satellite" selected>Esri World Imagery (Terbaru)</option>
+                  <option value="s2_2024">Sentinel-2 (2024)</option>
+                  <option value="s2_2023">Sentinel-2 (2023)</option>
+                </select>
+              </label>
+            </div>
           </div>
-          <button id="btnDownloadAllBlueprint" class="btn btn-sm btn-secondary" type="button">
-            Unduh Denah Kolektif (SVG)
+          <div class="sat-map-wrap">
+            <div id="satCompareMap" class="sat-compare-canvas"></div>
+            <div class="swipe-badge swipe-badge-left" id="satBadgeLeft">Sentinel-2 (2020)</div>
+            <div class="swipe-badge swipe-badge-right" id="satBadgeRight">Esri World Imagery (Terbaru)</div>
+            <div id="satSwipeLine" class="swipe-divider" style="left: 50%">
+              <button id="satSwipeHandle" class="swipe-handle" type="button" aria-label="Geser pembanding">
+                <span>&#9664;</span><span>&#9654;</span>
+              </button>
+            </div>
+          </div>
+          <div class="sat-map-footer">
+            <span>Tip: Zoom ke <strong>Z12–Z14</strong> untuk Sentinel-2 atau <strong>Z15–Z17</strong> pada Citra Esri untuk melihat jalan hauling, pit tambang, dan jetty.</span>
+            <button id="btnSatAddFinding" class="btn-esdm-danger btn-xs" type="button">+ Tandai Temuan Lahan Baru</button>
+          </div>
+        </div>
+
+        <!-- Coordinate Checker + Saved Findings -->
+        <div class="two-col-grid">
+          <div class="momi-card">
+            <div class="momi-card-head">
+              <div>
+                <h2>Cek Koordinat: Masuk IUP Resmi atau Tidak?</h2>
+                <p class="muted">Tempel titik koordinat desimal (contoh dari Google Maps) untuk uji otomatis.</p>
+              </div>
+            </div>
+            <div class="momi-card-body">
+              <form id="coordCheckForm" class="coord-form">
+                <input id="coordCheckInput" type="text" placeholder="Contoh: -3.068, 122.214 atau -2.852, 122.078" required />
+                <button class="btn-esdm-primary" type="submit">Cek Status IUP</button>
+              </form>
+              <div class="coord-examples">
+                <span>Coba cepat:</span>
+                <button type="button" class="mini-link-btn" data-test-coord="-2.852, 122.078">Dalam IUP Resmi (BDM)</button>
+                <button type="button" class="mini-link-btn" data-test-coord="-3.068, 122.214">Luar IUP (Kasus BMU)</button>
+                <button type="button" class="mini-link-btn" data-test-coord="-2.635, 121.845">Eks IUP Dicabut</button>
+                <button type="button" class="mini-link-btn" data-test-coord="-2.875, 122.025">Titik Kosong / Pantau</button>
+              </div>
+              <div id="coordFormResult" class="coord-result-box">
+                Masukkan koordinat lalu tekan <strong>Cek Status IUP</strong> untuk melihat hasil pemeriksaan poligon.
+              </div>
+            </div>
+          </div>
+
+          <div class="momi-card">
+            <div class="momi-card-head">
+              <div>
+                <h2>Catatan Temuan Satelit Saya (<span id="myFindingsCount">0</span>)</h2>
+                <p class="muted">Tersimpan di browser Anda (`localStorage`). Bisa diekspor untuk laporan.</p>
+              </div>
+              <button id="btnExportFindingsGeojson" class="btn-esdm-outline btn-xs" type="button">Ekspor GeoJSON</button>
+            </div>
+            <div class="momi-card-body">
+              <div id="myFindingsList" class="findings-list"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4-Step Guide -->
+        <div class="momi-card">
+          <div class="momi-card-head">
+            <div>
+              <h2>Panduan 4 Langkah Deteksi Tambang Ilegal dari Citra Satelit</h2>
+              <p class="muted">Alur kerja sederhana dan akurat agar verifikasi tidak salah sasaran.</p>
+            </div>
+          </div>
+          <div id="satelliteGuideGrid" class="guide-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 3: RESMI VS ILEGAL (COMPARISON & DIRECTORY) ==================== -->
+    <section id="viewDirektori" class="portal-view hidden" aria-label="Perbandingan IUP Resmi dan Ilegal">
+      <div class="momi-hero-band">
+        <div class="portal-container hero-band-inner">
+          <div>
+            <span class="hero-eyebrow">Transparansi Perizinan &amp; Penegakan Hukum</span>
+            <h1>Daftar IUP Resmi, Dicabut &amp; Kasus Ilegal / Luar IUP</h1>
+            <p>
+              Data dipisahkan secara tegas antara <strong>IUP Resmi Aktif</strong>, <strong>IUP Resmi dengan Catatan Evaluasi/PPKH</strong>, <strong>IUP Dicabut BKPM/ESDM (2022)</strong>, dan <strong>Kasus Penindakan Tanpa PPKH / Luar IUP / Tanpa RKAB / Pemalsuan SK</strong>.
+            </p>
+          </div>
+          <div class="hero-kpi-strip">
+            <div class="h-kpi kpi-green">
+              <div class="h-kpi-val" id="kpiResmi">0</div>
+              <div class="h-kpi-lbl">IUP Resmi Aktif</div>
+            </div>
+            <div class="h-kpi kpi-amber">
+              <div class="h-kpi-val" id="kpiEval">0</div>
+              <div class="h-kpi-lbl">Evaluasi / Sanksi</div>
+            </div>
+            <div class="h-kpi kpi-slate">
+              <div class="h-kpi-val" id="kpiDicabut">0</div>
+              <div class="h-kpi-lbl">IUP Dicabut 2022</div>
+            </div>
+            <div class="h-kpi kpi-red">
+              <div class="h-kpi-val" id="kpiIlegal">0</div>
+              <div class="h-kpi-lbl">Kasus &amp; Pantau</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="portal-container view-pad">
+        <!-- Quick Distinction Matrix -->
+        <div class="momi-card">
+          <div class="momi-card-head">
+            <div>
+              <h2>Cara Membedakan Status IUP Secara Mudah</h2>
+              <p class="muted">Jangan menyamaratakan! Izin resmi yang belum punya PPKH berbeda statusnya dengan tambang tanpa IUP sama sekali.</p>
+            </div>
+          </div>
+          <div class="diff-grid">
+            <div class="diff-card diff-resmi">
+              <span class="badge badge-resmi">IUP RESMI AKTIF</span>
+              <h3>IUPK / IUP OP Terdaftar</h3>
+              <ul>
+                <li>Nomor SK &amp; WIUP terdata di MODI/MOMI ESDM</li>
+                <li>Aktif &amp; tidak tercatat dicabut/disegel</li>
+                <li>Poligon berwarna <strong>teal / biru laut</strong> pada peta</li>
+              </ul>
+            </div>
+            <div class="diff-card diff-eval">
+              <span class="badge badge-eval">EVALUASI / PENINDAKAN</span>
+              <h3>Punya IUP, Ada Catatan Hukum</h3>
+              <ul>
+                <li>Memiliki SK IUP namun tersorot PPKH, DAS, sengketa, atau penyidikan RKAB</li>
+                <li>Termasuk temuan Satgas PKH (BMU, DSMI) &amp; Kejati (Cocoman)</li>
+                <li>Poligon berwarna <strong>oranye / merah garis tegas</strong></li>
+              </ul>
+            </div>
+            <div class="diff-card diff-dicabut">
+              <span class="badge badge-dicabut">IUP DICABUT</span>
+              <h3>Eks Izin Tidak Berlaku (2022)</h3>
+              <ul>
+                <li>Tercatat dalam SK Pencabutan BKPM/ESDM 18 Feb 2022</li>
+                <li>Dilarang menambang kecuali ada SK reaktivasi resmi/PTUN</li>
+                <li>Poligon <strong>abu-abu garis putus-putus</strong></li>
+              </ul>
+            </div>
+            <div class="diff-card diff-ilegal">
+              <span class="badge badge-ilegal">ILEGAL / LUAR IUP</span>
+              <h3>Tanpa Izin / Luar WIUP / SK Palsu</h3>
+              <ul>
+                <li>Menambang di luar batas IUP, di HPT tanpa PPKH, atau memakai SK palsu</li>
+                <li>Dirilis resmi oleh Satgas PKH, Gakkum Kemenhut, atau Polda</li>
+                <li>Poligon <strong>merah menyala dengan garis putus-putus</strong></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sub-Tab Switcher for Directory -->
+        <div class="dir-subtabs">
+          <button id="subTabIup" class="dir-subtab active" type="button">
+            Daftar IUP Resmi, Evaluasi &amp; Dicabut (<span id="countSubIup">0</span>)
+          </button>
+          <button id="subTabIllegal" class="dir-subtab tab-illegal" type="button">
+            Daftar Kasus Ilegal, Luar IUP &amp; Satgas PKH (<span id="countSubIllegal">0</span>)
           </button>
         </div>
+
+        <!-- Pane A: Official + Eval + Revoked Directory -->
+        <div id="dirPaneIup" class="momi-card">
+          <div class="filter-bar">
+            <input id="searchInput" class="momi-input" type="search" placeholder="Cari nama PT, SK IUP, SK Pencabutan, desa, atau pemilik..." />
+            <select id="filterKecamatan" class="momi-select">
+              <option value="">Semua Kecamatan</option>
+              <option value="Bahodopi">Bahodopi</option>
+              <option value="Bungku Pesisir">Bungku Pesisir</option>
+              <option value="Bungku Timur">Bungku Timur</option>
+              <option value="Bungku Tengah">Bungku Tengah</option>
+              <option value="Witaponda">Witaponda</option>
+              <option value="Petasia (Morut)">Petasia (Morut)</option>
+            </select>
+            <select id="filterStatus" class="momi-select">
+              <option value="">Semua Status</option>
+              <option value="resmi">IUP Resmi Aktif (IUPK &amp; OP)</option>
+              <option value="evaluasi">Catatan Evaluasi / Penindakan</option>
+              <option value="dicabut">IUP Dicabut (2022)</option>
+            </select>
+            <select id="filterOwnership" class="momi-select">
+              <option value="">Semua Kepemilikan</option>
+              <option value="publik">Pemilik Tercatat Publik</option>
+              <option value="tertutup">Tertutup / Perlu AHU</option>
+            </select>
+            <button id="btnResetFilters" class="btn-esdm-outline" type="button">Reset</button>
+            <button id="btnExportCsv" class="btn-esdm-primary" type="button">Ekspor CSV</button>
+          </div>
+
+          <div class="dir-view-meta">
+            <span>Menampilkan <strong id="dirShownCount">0</strong> entitas perusahaan · Total luas: <strong id="dirShownArea">0</strong> ha</span>
+            <div class="mini-seg">
+              <button id="btnViewTable" class="active" type="button">Tabel</button>
+              <button id="btnViewCards" type="button">Kartu</button>
+            </div>
+          </div>
+
+          <div id="tableViewWrap" class="table-wrap">
+            <table class="momi-table">
+              <thead>
+                <tr>
+                  <th><button class="sort-btn" data-sort="nama" type="button">Perusahaan <span class="sort-arrow"></span></button></th>
+                  <th><button class="sort-btn" data-sort="kategoriHukum" type="button">Status Izin <span class="sort-arrow"></span></button></th>
+                  <th><button class="sort-btn" data-sort="kecamatan" type="button">Lokasi <span class="sort-arrow"></span></button></th>
+                  <th>Nomor SK / SK Pencabutan</th>
+                  <th class="num-col"><button class="sort-btn active desc" data-sort="totalLuasHa" type="button">Luas (Ha) <span class="sort-arrow"></span></button></th>
+                  <th>Pemilik / Keterangan</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="companyTableBody"></tbody>
+            </table>
+          </div>
+
+          <div id="cardsViewWrap" class="cards-grid hidden"></div>
+          <div id="emptyState" class="empty-state hidden">
+            <strong>Tidak ada perusahaan yang cocok dengan filter.</strong>
+            <p class="muted">Coba hapus kata kunci atau tekan Reset.</p>
+          </div>
+        </div>
+
+        <!-- Pane B: Illegal / Unregistered / Outside-IUP Cases -->
+        <div id="dirPaneIllegal" class="hidden">
+          <div class="illegal-disclaimer">
+            <strong>Catatan Akurasi &amp; Praduga Tak Bersalah:</strong>
+            Daftar di bawah memisahkan secara tegas antara <strong>Penindakan Resmi</strong> (rilis Satgas PKH, Gakkum Kemenhut, Kejagung, Polda Sulteng), <strong>Tahap Penyidikan</strong> (belum inkrah, disertai hak jawab), dan <strong>Zona Pantauan Citra Satelit</strong> (referensi pengecekan mandiri — bukan tuduhan hukum).
+          </div>
+          <div class="illegal-filter-row">
+            <button class="f-pill active" type="button" data-illegal-filter="all">Semua</button>
+            <button class="f-pill" type="button" data-illegal-filter="penindakan">Penindakan Resmi</button>
+            <button class="f-pill" type="button" data-illegal-filter="penyidikan">Dalam Penyidikan</button>
+            <button class="f-pill" type="button" data-illegal-filter="verifikasi_satelit">Pantauan Satelit</button>
+            <button id="btnExportIllegalCsv" class="btn-esdm-outline btn-xs" type="button" style="margin-left:auto">Ekspor CSV Kasus</button>
+          </div>
+          <div id="illegalCasesGrid" class="illegal-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 4: DENAH SKETSA BLUEPRINT ==================== -->
+    <section id="viewDenah" class="portal-view hidden" aria-label="Denah Gambar Sketsa IUP Blueprint">
+      <div class="momi-hero-band">
+        <div class="portal-container hero-band-inner">
+          <div>
+            <span class="hero-eyebrow">Lembar Blueprint SVG</span>
+            <h1>Denah Gambar Sketsa IUP &amp; Struktur Pemilik</h1>
+            <p>
+              Sketsa poligon WIUP/IUP per perusahaan lengkap dengan nomor SK, luas hektare, status izin (Resmi / Evaluasi / Dicabut), serta informasi pemilik saham. Klik kartu perusahaan untuk memperbesar &amp; mengunduh SVG satuan.
+            </p>
+          </div>
+          <button id="btnDownloadAllBlueprint" class="btn-esdm-gold" type="button">Unduh Denah Kolektif (SVG)</button>
+        </div>
+      </div>
+      <div class="portal-container view-pad">
         <div class="blueprint-canvas-wrap">
           <div id="collectiveBlueprintHost" class="collective-blueprint-host"></div>
         </div>
       </div>
     </section>
 
-    <!-- Analytics Section -->
-    <section id="analitik" class="analytics-grid">
-      <article class="card">
-        <div class="card-header">
+    <!-- ==================== VIEW 5: ANALITIK & SUMBER ==================== -->
+    <section id="viewPanduan" class="portal-view hidden" aria-label="Analitik dan Sumber Resmi ESDM">
+      <div class="momi-hero-band">
+        <div class="portal-container hero-band-inner">
           <div>
-            <h2>Konsesi Nikel Terluas (Ha)</h2>
-            <p class="muted">Klik batang perusahaan untuk langsung menyorot pada peta.</p>
+            <span class="hero-eyebrow">Statistik &amp; Rujukan Validasi</span>
+            <h1>Analitik Konsesi &amp; Portal Resmi Pemerintah</h1>
+            <p>
+              Ringkasan luas wilayah IUP resmi vs evaluasi vs dicabut per kecamatan, serta tautan resmi untuk verifikasi akhir batas kadastral, status RKAB, dan pelaporan tambang ilegal.
+            </p>
           </div>
         </div>
-        <div id="topAreaChart" class="bar-chart"></div>
-      </article>
+      </div>
+      <div class="portal-container view-pad">
+        <div class="two-col-grid">
+          <div class="momi-card">
+            <div class="momi-card-head">
+              <div>
+                <h2>Konsesi Terluas (Ha) &amp; Status Hukum</h2>
+                <p class="muted">Klik baris perusahaan untuk menyorot langsung di Peta GIS.</p>
+              </div>
+            </div>
+            <div id="topAreaChart" class="bar-chart"></div>
+          </div>
+          <div class="momi-card">
+            <div class="momi-card-head">
+              <div>
+                <h2>Distribusi per Kecamatan</h2>
+                <p class="muted">Akumulasi luas hektare berdasarkan status IUP resmi, evaluasi, dan dicabut.</p>
+              </div>
+            </div>
+            <div id="kecamatanChart" class="kec-chart"></div>
+          </div>
+        </div>
 
-      <article class="card">
-        <div class="card-header">
+        <div class="momi-card">
+          <div class="momi-card-head">
+            <div>
+              <h2>Tautan Resmi Verifikasi Perizinan &amp; Citra Satelit</h2>
+              <p class="muted">Gunakan portal pemerintah dan satelit terbuka berikut sebagai sumber kebenaran akhir.</p>
+            </div>
+          </div>
+          <div id="sourcesGrid" class="sources-grid"></div>
+        </div>
+      </div>
+
+      <!-- MOMI-inspired Cyan-Teal Footer (#21A4C1) -->
+      <footer class="momi-footer">
+        <div class="portal-container momi-footer-inner">
           <div>
-            <h2>Distribusi per Kecamatan</h2>
-            <p class="muted">Akumulasi luas hektare dan sebaran entitas IUP di Kabupaten Morowali.</p>
+            <strong>WebNikel Morowali — Portal GIS IUP Nikel</strong>
+            <div class="momi-footer-sub">Adaptasi antarmuka Minerba One Map Indonesia (MOMI) · Kabupaten Morowali, Sulawesi Tengah</div>
+          </div>
+          <div class="momi-footer-note">
+            Poligon bersifat sketsa ilustratif berbasis koordinat desa &amp; luas publik. Verifikasi batas kadastral resmi di <strong>momi.minerba.esdm.go.id</strong>.
           </div>
         </div>
-        <div id="kecamatanChart" class="kec-chart"></div>
-      </article>
-    </section>
-
-    <!-- Company Directory Section -->
-    <section id="direktori" class="card directory-section">
-      <div class="card-header dir-header">
-        <div>
-          <h2>Direktori Perusahaan, Daftar IUP &amp; Pemilik</h2>
-          <p class="muted">Menampilkan <strong id="dirShownCount">0</strong> perusahaan sesuai filter aktif.</p>
-        </div>
-        <div class="dir-actions">
-          <div class="segmented segmented-sm" role="tablist" aria-label="Mode tampilan direktori">
-            <button id="btnViewTable" class="seg-btn active" type="button">Tabel</button>
-            <button id="btnViewCards" class="seg-btn" type="button">Kartu</button>
-          </div>
-          <button id="btnExportCsv" class="btn btn-sm btn-ghost" type="button">Ekspor CSV</button>
-          <a href="data/morowali-iup.geojson" download="morowali-iup-sketsa.geojson" class="btn btn-sm btn-ghost">Unduh GeoJSON</a>
-        </div>
-      </div>
-
-      <!-- Table View -->
-      <div id="tableViewWrap" class="table-wrap">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th><button class="sort-btn" data-sort="nama" type="button">Perusahaan <span class="sort-arrow"></span></button></th>
-              <th><button class="sort-btn" data-sort="kecamatan" type="button">Lokasi <span class="sort-arrow"></span></button></th>
-              <th>Daftar SK IUP &amp; Letak IUP</th>
-              <th class="num-col"><button class="sort-btn active desc" data-sort="totalLuasHa" type="button">Luas (Ha) <span class="sort-arrow"></span></button></th>
-              <th>Pemilik / Pemegang Saham</th>
-              <th>Aksi</th>
-            </tr>
-          </thead>
-          <tbody id="companyTableBody"></tbody>
-        </table>
-      </div>
-
-      <!-- Cards View -->
-      <div id="cardsViewWrap" class="cards-grid hidden"></div>
-
-      <div id="emptyState" class="empty-state hidden">
-        <p><strong>Tidak ada perusahaan yang cocok dengan filter pencarian.</strong></p>
-        <p class="muted">Coba hapus kata kunci pencarian atau tekan tombol Reset.</p>
-      </div>
-    </section>
-
-    <!-- ESDM Official Sources -->
-    <section id="sumber-esdm" class="card sources-section">
-      <div class="card-header">
-        <div>
-          <h2>Portal Validasi Resmi Kementerian ESDM &amp; Pemerintah</h2>
-          <p class="muted">Gunakan tautan resmi berikut untuk verifikasi langsung nomor SK IUP terkini, persetujuan RKAB tahunan, batas kadastral WIUP, dan akta pemilik manfaat.</p>
-        </div>
-      </div>
-      <div id="sourcesGrid" class="sources-grid"></div>
+      </footer>
     </section>
   </main>
 
-  <footer class="site-footer">
-    <div class="container footer-inner">
-      <div>
-        <strong>WebNikel Morowali</strong> · Sistem Pendataan &amp; Sketsa Denah IUP Nikel Kabupaten Morowali, Sulawesi Tengah.
-      </div>
-      <div class="muted small-text">
-        Poligon bersifat sketsa ilustratif berbasis koordinat desa &amp; luas hektare publik. Tidak menggantikan peta resmi kadastral MOMI ESDM.
-      </div>
-    </div>
-  </footer>
-
-  <!-- Company Detail & Individual IUP Blueprint Modal -->
+  <!-- ===== DETAIL MODAL (Company + Blueprint SVG) ===== -->
   <div id="detailModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="detailModalTitle">
     <div class="modal-dialog modal-lg">
-      <div class="modal-head">
+      <div class="modal-head-momi">
         <div>
-          <span id="detailModalBadge" class="badge badge-teal">IUP OP</span>
+          <span id="detailModalBadge" class="badge badge-resmi">IUP OP</span>
           <h3 id="detailModalTitle">Nama Perusahaan</h3>
-          <p id="detailModalSub" class="muted small-text"></p>
+          <p id="detailModalSub" class="modal-sub-light"></p>
         </div>
-        <button id="btnCloseDetail" class="icon-btn" type="button" aria-label="Tutup modal">&times;</button>
+        <button id="btnCloseDetail" class="card-x-btn" type="button" aria-label="Tutup">&times;</button>
       </div>
       <div class="modal-body" id="detailModalBody"></div>
     </div>
   </div>
 
-  <!-- Add New Company Modal -->
+  <!-- ===== ADD COMPANY MODAL ===== -->
   <div id="addModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="addModalTitle">
     <div class="modal-dialog">
-      <div class="modal-head">
+      <div class="modal-head-momi">
         <div>
-          <span class="badge badge-teal">Pendataan Lokal</span>
-          <h3 id="addModalTitle">Tambah Perusahaan Nikel Morowali</h3>
-          <p class="muted small-text">Data tersimpan di browser Anda (localStorage) dan langsung muncul di peta, denah sketsa IUP, serta tabel.</p>
+          <span class="badge badge-eval">Pendataan Lokal</span>
+          <h3 id="addModalTitle">Tambah Data Perusahaan / IUP</h3>
+          <p class="modal-sub-light">Tersimpan di browser Anda (localStorage) &amp; langsung tampil di peta.</p>
         </div>
-        <button id="btnCloseAdd" class="icon-btn" type="button" aria-label="Tutup form">&times;</button>
+        <button id="btnCloseAdd" class="card-x-btn" type="button" aria-label="Tutup">&times;</button>
       </div>
       <form id="addCompanyForm" class="modal-body form-grid">
         <label class="field field-full">
@@ -336,6 +884,8 @@
             <option value="Bungku Pesisir">Bungku Pesisir</option>
             <option value="Bungku Timur">Bungku Timur</option>
             <option value="Bungku Tengah">Bungku Tengah</option>
+            <option value="Witaponda">Witaponda</option>
+            <option value="Petasia (Morut)">Petasia (Morut)</option>
           </select>
         </label>
         <label class="field">
@@ -343,19 +893,20 @@
           <input name="desa" required placeholder="Contoh: Desa Fatufia" />
         </label>
         <label class="field">
-          <span>Nomor SK IUP *</span>
-          <input name="nomorSk" required placeholder="Contoh: 540/123/IUP-OP/2024" />
+          <span>Nomor SK IUP / Status *</span>
+          <input name="nomorSk" required placeholder="Contoh: 540/123/IUP-OP/2024 atau Tanpa SK" />
         </label>
         <label class="field">
-          <span>Luas Konsesi (Hektare) *</span>
+          <span>Luas Konsesi / Area (Ha) *</span>
           <input name="luasHa" type="number" min="1" step="0.1" required placeholder="Contoh: 450" />
         </label>
         <label class="field">
-          <span>Jenis / Tahap Izin</span>
+          <span>Klasifikasi Hukum</span>
           <select name="statusTag">
-            <option value="aktif">IUP Operasi Produksi</option>
+            <option value="aktif">IUP Resmi Aktif (OP)</option>
             <option value="iupk">IUPK Nasional</option>
-            <option value="evaluasi">Catatan Evaluasi / Sengketa</option>
+            <option value="evaluasi">Catatan Evaluasi / Sanksi PPKH</option>
+            <option value="dicabut">IUP Dicabut / Tidak Berlaku</option>
           </select>
         </label>
         <label class="field">
@@ -363,16 +914,65 @@
           <input name="masaBerlaku" placeholder="Contoh: 2024 – 2034" />
         </label>
         <label class="field field-full">
-          <span>Nama Pemilik / Pemegang Saham (pisahkan dengan koma) *</span>
+          <span>Pemilik / Pemegang Saham (pisahkan koma) *</span>
           <input name="pemilik" required placeholder="Contoh: PT Maju Bersama (60%), Budi Santoso (40%)" />
         </label>
         <label class="field field-full">
           <span>Letak IUP / Catatan Sumber</span>
-          <textarea name="catatan" rows="2" placeholder="Contoh: Merujuk dokumen MODI ESDM / arsip lokal..."></textarea>
+          <textarea name="catatan" rows="2" placeholder="Contoh: Verifikasi citra satelit Sentinel-2 / MODI ESDM..."></textarea>
         </label>
         <div class="field-full form-actions">
-          <button id="btnCancelAdd" class="btn btn-ghost" type="button">Batal</button>
-          <button class="btn btn-primary" type="submit">Simpan ke Database &amp; Peta</button>
+          <button id="btnCancelAdd" class="btn-esdm-outline" type="button">Batal</button>
+          <button class="btn-esdm-primary" type="submit">Simpan ke Database &amp; Peta</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===== ADD SATELLITE FINDING MODAL ===== -->
+  <div id="findingModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="findingModalTitle">
+    <div class="modal-dialog">
+      <div class="modal-head-momi momi-head-danger">
+        <div>
+          <span class="badge badge-ilegal">Temuan Citra Satelit</span>
+          <h3 id="findingModalTitle">Tandai Bukaan Lahan / Indikasi Tanpa IUP</h3>
+          <p class="modal-sub-light">Catatan verifikasi awal Anda (tersimpan lokal di browser).</p>
+        </div>
+        <button id="btnCloseFinding" class="card-x-btn" type="button" aria-label="Tutup">&times;</button>
+      </div>
+      <form id="findingForm" class="modal-body form-grid">
+        <label class="field field-full">
+          <span>Judul Temuan *</span>
+          <input name="judul" required placeholder="Contoh: Bukaan tanah merah baru di luar batas IUP" />
+        </label>
+        <label class="field">
+          <span>Latitude *</span>
+          <input name="lat" id="findingLat" type="number" step="any" required />
+        </label>
+        <label class="field">
+          <span>Longitude *</span>
+          <input name="lng" id="findingLng" type="number" step="any" required />
+        </label>
+        <label class="field">
+          <span>Estimasi Luas (Ha)</span>
+          <input name="luasHa" type="number" min="0" step="0.1" placeholder="Contoh: 12.5" />
+        </label>
+        <label class="field">
+          <span>Citra Rujukan</span>
+          <select name="citra">
+            <option value="Esri World Imagery (Terbaru)">Esri World Imagery (Terbaru)</option>
+            <option value="Sentinel-2 (2024)">Sentinel-2 (2024)</option>
+            <option value="Sentinel-2 (2020 vs 2024)">Perbandingan 2020 vs 2024</option>
+            <option value="Lainnya">Lainnya</option>
+          </select>
+        </label>
+        <label class="field field-full">
+          <span>Deskripsi / Tanda Visual</span>
+          <textarea name="catatan" rows="2" placeholder="Contoh: Terlihat jalan hauling baru & bukaan lereng di luar poligon resmi..."></textarea>
+        </label>
+        <div class="field-full form-actions">
+          <button id="btnCancelFinding" class="btn-esdm-outline" type="button">Batal</button>
+          <button class="btn-esdm-danger" type="submit">Simpan Pin Temuan</button>
         </div>
       </form>
     </div>

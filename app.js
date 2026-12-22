@@ -1,41 +1,120 @@
 (() => {
   "use strict";
 
-  const STORAGE_KEY = "webnikel_morowali_custom_companies_v1";
+  const STORAGE_COMPANIES_KEY = "webnikel_morowali_custom_companies_v2";
+  const STORAGE_FINDINGS_KEY = "webnikel_morowali_findings_v1";
 
   const KECAMATAN_ANCHORS = {
     Bahodopi: [-2.82, 122.10],
     "Bungku Pesisir": [-3.01, 122.22],
     "Bungku Timur": [-2.72, 122.02],
-    "Bungku Tengah": [-2.58, 121.95]
+    "Bungku Tengah": [-2.58, 121.95],
+    Witaponda: [-2.25, 121.62],
+    "Petasia (Morut)": [-2.01, 121.35]
   };
 
-  const CUSTOM_PALETTE = ["#0284C7", "#15803D", "#C2410C", "#6D28D9", "#BE123C", "#0E7490"];
+  const TILE_DEFS = {
+    satellite: {
+      label: "Esri World Imagery (Terbaru)",
+      url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+      options: { maxZoom: 18, attribution: "Tiles &copy; Esri World Imagery" }
+    },
+    s2_2024: {
+      label: "Sentinel-2 (2024)",
+      url: "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/{z}/{y}/{x}.jpg",
+      options: { maxZoom: 17, maxNativeZoom: 14, attribution: "Sentinel-2 cloudless &copy; EOX IT Services GmbH" }
+    },
+    s2_2023: {
+      label: "Sentinel-2 (2023)",
+      url: "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2023_3857/default/g/{z}/{y}/{x}.jpg",
+      options: { maxZoom: 17, maxNativeZoom: 14, attribution: "Sentinel-2 cloudless &copy; EOX IT Services GmbH" }
+    },
+    s2_2022: {
+      label: "Sentinel-2 (2022)",
+      url: "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2022_3857/default/g/{z}/{y}/{x}.jpg",
+      options: { maxZoom: 17, maxNativeZoom: 14, attribution: "Sentinel-2 cloudless &copy; EOX IT Services GmbH" }
+    },
+    s2_2021: {
+      label: "Sentinel-2 (2021)",
+      url: "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2021_3857/default/g/{z}/{y}/{x}.jpg",
+      options: { maxZoom: 17, maxNativeZoom: 14, attribution: "Sentinel-2 cloudless &copy; EOX IT Services GmbH" }
+    },
+    s2_2020: {
+      label: "Sentinel-2 (2020)",
+      url: "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg",
+      options: { maxZoom: 17, maxNativeZoom: 14, attribution: "Sentinel-2 cloudless &copy; EOX IT Services GmbH" }
+    },
+    topo: {
+      label: "Topografi SRTM",
+      url: "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",
+      options: { maxZoom: 16, attribution: "&copy; OpenStreetMap, SRTM | OpenTopoMap" }
+    },
+    osm: {
+      label: "Peta Jalan OSM",
+      url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+      options: { maxZoom: 18, attribution: "&copy; OpenStreetMap contributors" }
+    }
+  };
 
   const state = {
+    portalTab: "gis",
     companies: [],
+    illegalZones: [],
+    findings: [],
     filtered: [],
     search: "",
     kecamatan: "",
-    statusTag: "",
+    statusFilter: "",
     ownership: "",
     sortKey: "totalLuasHa",
     sortDir: "desc",
-    mapMode: "geo", // "geo" | "blueprint"
-    dirView: "table", // "table" | "cards"
-    basemap: "topo",
-    showImip: true,
-    activeCompanyId: null
+    dirView: "table",
+    dirSubTab: "iup",
+    sideFilter: "all",
+    illegalFilter: "all",
+    attrTab: "iup",
+    basemap: "satellite",
+    layers: {
+      resmi: true,
+      evaluasi: true,
+      dicabut: true,
+      ilegal: true,
+      pantau: true,
+      userFindings: true,
+      landmarks: true,
+      labels: false
+    },
+    activeTool: null, // null | "check" | "measure" | "finding"
+    mainSwipeActive: false,
+    mainSwipeRatio: 0.5,
+    satSwipeRatio: 0.5,
+    satLeftKey: "s2_2020",
+    satRightKey: "satellite"
   };
 
+  // Main Map Refs
   let map = null;
-  let baseLayers = {};
-  let iupLayerGroup = null;
-  let landmarkLayerGroup = null;
-  const polygonMap = new Map();
+  let mainBaseLayer = null;
+  let mainSwipeLeftLayer = null;
+  let mainSwipeRightLayer = null;
+  let grpResmi, grpEval, grpDicabut, grpIlegal, grpPantau, grpFindings, grpLandmarks, grpLabels, grpTools;
+  const companyPolyMap = new Map();
+  const zonePolyMap = new Map();
+
+  // Measure tool state
+  let measurePts = [];
+  let measureShape = null;
+  let measureMarkers = [];
+
+  // Satellite Compare Map Refs
+  let satMap = null;
+  let satLeftLayer = null;
+  let satRightLayer = null;
+  let satOverlayGroup = null;
+  let satFindingGroup = null;
 
   // ---- Utilities ----
-  const nf = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1 });
+  const nf = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 });
 
   function escapeHtml(str) {
     return String(str ?? "")
@@ -49,6 +128,10 @@
   function truncate(str, max = 38) {
     const s = String(str ?? "");
     return s.length > max ? s.slice(0, max - 1) + "…" : s;
+  }
+
+  function formatHa(val) {
+    return nf.format(Number(val) || 0);
   }
 
   function wrapSvgText(text, maxChars) {
@@ -67,20 +150,27 @@
     return lines;
   }
 
-  function formatHa(val) {
-    return nf.format(Number(val) || 0);
+  function badgeMeta(c) {
+    if (c.kategoriHukum === "dicabut" || c.statusTag === "dicabut") {
+      return { cls: "badge-dicabut", label: "IUP Dicabut", popCls: "pop-dicabut" };
+    }
+    if (c.kategoriHukum === "evaluasi" || c.statusTag === "evaluasi") {
+      return { cls: "badge-eval", label: "Evaluasi / PPKH", popCls: "pop-eval" };
+    }
+    if (c.statusTag === "iupk") {
+      return { cls: "badge-iupk", label: "IUPK Resmi", popCls: "" };
+    }
+    return { cls: "badge-resmi", label: "IUP Resmi Aktif", popCls: "" };
   }
 
-  function badgeClass(tag) {
-    if (tag === "iupk") return "badge-teal";
-    if (tag === "evaluasi") return "badge-danger";
-    return "badge-teal";
-  }
-
-  function badgeLabel(tag) {
-    if (tag === "iupk") return "IUPK Nasional";
-    if (tag === "evaluasi") return "Catatan Evaluasi";
-    return "IUP OP Aktif";
+  function zoneBadgeMeta(z) {
+    if (z.jenisKasus === "verifikasi_satelit") {
+      return { cls: "badge-pantau", popCls: "pop-pantau", color: "#C026D3" };
+    }
+    if (z.jenisKasus === "penyidikan") {
+      return { cls: "badge-eval", popCls: "pop-eval", color: "#D97706" };
+    }
+    return { cls: "badge-ilegal", popCls: "pop-illegal", color: "#DC2626" };
   }
 
   function showToast(msg) {
@@ -89,7 +179,7 @@
     el.textContent = msg;
     el.classList.remove("hidden");
     clearTimeout(showToast._t);
-    showToast._t = setTimeout(() => el.classList.add("hidden"), 2800);
+    showToast._t = setTimeout(() => el.classList.add("hidden"), 3000);
   }
 
   function downloadBlob(content, filename, mimeType) {
@@ -104,10 +194,15 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  // ---- Data Loading & Persistence ----
-  function loadCustomCompanies() {
+  function createTileLayer(key) {
+    const def = TILE_DEFS[key] || TILE_DEFS.satellite;
+    return L.tileLayer(def.url, { ...def.options });
+  }
+
+  // ---- Storage ----
+  function loadJsonStorage(key) {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(key);
       const parsed = raw ? JSON.parse(raw) : [];
       return Array.isArray(parsed) ? parsed : [];
     } catch {
@@ -115,34 +210,821 @@
     }
   }
 
-  function saveCustomCompanies(list) {
+  function saveJsonStorage(key, data) {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+      localStorage.setItem(key, JSON.stringify(data));
     } catch {
-      // Ignore quota errors
+      // ignore quota error
     }
   }
 
   function initData() {
-    const base = Array.isArray(window.MOROWALI_COMPANIES) ? window.MOROWALI_COMPANIES : [];
-    const custom = loadCustomCompanies();
-    state.companies = [...base, ...custom];
+    const baseCompanies = Array.isArray(window.MOROWALI_COMPANIES) ? window.MOROWALI_COMPANIES : [];
+    const customCompanies = loadJsonStorage(STORAGE_COMPANIES_KEY);
+    state.companies = [...baseCompanies, ...customCompanies];
+    state.illegalZones = Array.isArray(window.MOROWALI_ILLEGAL_ZONES) ? window.MOROWALI_ILLEGAL_ZONES : [];
+    state.findings = loadJsonStorage(STORAGE_FINDINGS_KEY);
+
     const metaEl = document.getElementById("metaUpdated");
     if (metaEl && window.MOROWALI_META?.pembaruan) {
       metaEl.textContent = window.MOROWALI_META.pembaruan;
     }
+    updateSummaryCounters();
   }
 
-  // ---- Filtering & Sorting ----
+  function updateSummaryCounters() {
+    const resmi = state.companies.filter((c) => c.kategoriHukum === "resmi").length;
+    const evalC = state.companies.filter((c) => c.kategoriHukum === "evaluasi").length;
+    const dicabut = state.companies.filter((c) => c.kategoriHukum === "dicabut").length;
+    const ilegal = state.illegalZones.length;
+
+    const setTxt = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = val;
+    };
+    setTxt("chipResmiCount", resmi);
+    setTxt("chipEvalCount", evalC);
+    setTxt("chipDicabutCount", dicabut);
+    setTxt("chipIlegalCount", ilegal);
+    setTxt("kpiResmi", resmi);
+    setTxt("kpiEval", evalC);
+    setTxt("kpiDicabut", dicabut);
+    setTxt("kpiIlegal", ilegal);
+    setTxt("navIllegalCount", ilegal + dicabut);
+    setTxt("countSubIup", state.companies.length);
+    setTxt("countSubIllegal", ilegal);
+    setTxt("myFindingsCount", state.findings.length);
+  }
+
+  // ---- Geometry: Point-in-Polygon & Spherical Area ----
+  function pointInPolygon(lat, lng, poly) {
+    if (!Array.isArray(poly) || poly.length < 3) return false;
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const yi = poly[i][0], xi = poly[i][1];
+      const yj = poly[j][0], xj = poly[j][1];
+      const intersect = (yi > lat) !== (yj > lat) && lng < ((xj - xi) * (lat - yi)) / (yj - yi + 1e-12) + xi;
+      if (intersect) inside = !inside;
+    }
+    return inside;
+  }
+
+  function sphericalAreaHa(latlngs) {
+    if (latlngs.length < 3) return 0;
+    const R = 6378137;
+    const toRad = Math.PI / 180;
+    let total = 0;
+    for (let i = 0; i < latlngs.length; i++) {
+      const p1 = latlngs[i];
+      const p2 = latlngs[(i + 1) % latlngs.length];
+      total += (p2.lng - p1.lng) * toRad * (2 + Math.sin(p1.lat * toRad) + Math.sin(p2.lat * toRad));
+    }
+    const m2 = Math.abs((total * R * R) / 2);
+    return m2 / 10000;
+  }
+
+  function parseCoords(text) {
+    const cleaned = String(text || "").trim();
+    const m = cleaned.match(/(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)/);
+    if (!m) return null;
+    const a = parseFloat(m[1]);
+    const b = parseFloat(m[2]);
+    // Auto-detect lat/lng order for Indonesia (lat ~ -11..6, lng ~ 95..141)
+    if (a >= 95 && a <= 141 && b >= -12 && b <= 7) {
+      return { lat: b, lng: a };
+    }
+    if (a >= -12 && a <= 7 && b >= 95 && b <= 141) {
+      return { lat: a, lng: b };
+    }
+    return { lat: a, lng: b };
+  }
+
+  function checkCoordinateStatus(lat, lng) {
+    const hits = [];
+    for (const z of state.illegalZones) {
+      if (pointInPolygon(lat, lng, z.polygon)) {
+        hits.push({ kind: "zone", item: z });
+      }
+    }
+    for (const c of state.companies) {
+      for (const iup of c.daftarIup || []) {
+        if (pointInPolygon(lat, lng, iup.polygon)) {
+          hits.push({ kind: "company", item: c, iup });
+        }
+      }
+    }
+    return hits;
+  }
+
+  function renderCheckResultHtml(lat, lng, hits) {
+    const coordStr = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+    const modLink = `<a href="https://momi.minerba.esdm.go.id/gisportal/home/" target="_blank" rel="noopener">MOMI ESDM &#8599;</a>`;
+
+    if (!hits.length) {
+      return `
+        <div style="border-left:4px solid #dc2626;padding-left:9px">
+          <span class="badge badge-ilegal">TIDAK TERDAFTAR / DI LUAR IUP</span>
+          <div style="margin-top:5px"><strong>Koordinat:</strong> <span class="mono-val">${coordStr}</span></div>
+          <p style="margin:5px 0 8px;color:#555">
+            Titik ini <b>tidak berada di dalam</b> poligon IUP referensi mana pun. Jika pada citra satelit terlihat bukaan tanah cokelat kemerahan atau jalan hauling baru, berpotensi merupakan <b>tambang tanpa izin / di luar konsesi</b>.
+          </p>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" class="btn-esdm-danger btn-xs" data-prefill-finding="${lat},${lng}">+ Tandai Temuan</button>
+            <span class="btn-esdm-outline btn-xs">${modLink}</span>
+          </div>
+        </div>`;
+    }
+
+    const blocks = hits
+      .map((h) => {
+        if (h.kind === "zone") {
+          const z = h.item;
+          const m = zoneBadgeMeta(z);
+          return `
+            <div style="border-left:4px solid ${m.color};padding-left:9px;margin-bottom:8px">
+              <span class="badge ${m.cls}">${escapeHtml(z.badgeText)}</span>
+              <div style="font-weight:700;margin-top:4px">${escapeHtml(z.nama)}</div>
+              <div style="font-size:0.72rem;color:#555">${escapeHtml(z.rincianLuas)}</div>
+            </div>`;
+        }
+        const c = h.item;
+        const m = badgeMeta(c);
+        return `
+          <div style="border-left:4px solid ${escapeHtml(c.warna)};padding-left:9px;margin-bottom:8px">
+            <span class="badge ${m.cls}">${escapeHtml(m.label)}</span>
+            <div style="font-weight:700;margin-top:4px">${escapeHtml(c.nama)}</div>
+            <div style="font-size:0.72rem;color:#555">SK: <span class="mono-val">${escapeHtml(h.iup.nomorSk)}</span> · ${formatHa(h.iup.luasHa)} ha</div>
+            <button type="button" class="mini-link-btn" style="margin-top:4px" data-open-detail="${escapeHtml(c.id)}">Buka Detail &amp; Denah</button>
+          </div>`;
+      })
+      .join("");
+
+    return `
+      <div style="margin-bottom:6px;font-size:0.72rem;color:#555">Koordinat: <span class="mono-val">${coordStr}</span> · Ditemukan <strong>${hits.length}</strong> lapisan cocok:</div>
+      ${blocks}
+      <div style="font-size:0.7rem;color:#666">Selalu konfirmasi batas kadastral resmi di ${modLink}.</div>`;
+  }
+
+  // ---- Swipe Clip Utility (works smoothly on Leaflet pan/zoom) ----
+  function applySwipeClip(targetMap, leftLayer, rightLayer, dividerEl, ratio) {
+    if (!targetMap || !leftLayer || !rightLayer) return;
+    const clamped = Math.max(0.05, Math.min(0.95, ratio));
+    const size = targetMap.getSize();
+    const nw = targetMap.containerPointToLayerPoint([0, 0]);
+    const se = targetMap.containerPointToLayerPoint(size);
+    const clipX = nw.x + size.x * clamped;
+
+    const leftEl = leftLayer.getContainer();
+    const rightEl = rightLayer.getContainer();
+    if (leftEl) leftEl.style.clip = `rect(${nw.y}px, ${clipX}px, ${se.y}px, ${nw.x}px)`;
+    if (rightEl) rightEl.style.clip = `rect(${nw.y}px, ${se.x}px, ${se.y}px, ${clipX}px)`;
+    if (dividerEl) dividerEl.style.left = `${(clamped * 100).toFixed(2)}%`;
+  }
+
+  function wireSwipeDrag(handleEl, containerEl, onRatio) {
+    if (!handleEl || !containerEl) return;
+    let dragging = false;
+
+    const updateFromClientX = (clientX) => {
+      const rect = containerEl.getBoundingClientRect();
+      if (!rect.width) return;
+      const ratio = (clientX - rect.left) / rect.width;
+      onRatio(Math.max(0.05, Math.min(0.95, ratio)));
+    };
+
+    handleEl.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      dragging = true;
+      handleEl.setPointerCapture?.(e.pointerId);
+    });
+    window.addEventListener("pointermove", (e) => {
+      if (!dragging) return;
+      updateFromClientX(e.clientX);
+    });
+    window.addEventListener("pointerup", () => {
+      dragging = false;
+    });
+  }
+
+  // ---- Main GIS Map ----
+  function initMainMap() {
+    const el = document.getElementById("morowaliMap");
+    if (!el || typeof L === "undefined") return;
+
+    map = L.map(el, {
+      center: [-2.85, 122.10],
+      zoom: 10,
+      zoomControl: false
+    });
+
+    mainBaseLayer = createTileLayer(state.basemap).addTo(map);
+
+    grpResmi = L.layerGroup().addTo(map);
+    grpEval = L.layerGroup().addTo(map);
+    grpDicabut = L.layerGroup().addTo(map);
+    grpIlegal = L.layerGroup().addTo(map);
+    grpPantau = L.layerGroup().addTo(map);
+    grpFindings = L.layerGroup().addTo(map);
+    grpLandmarks = L.layerGroup().addTo(map);
+    grpLabels = L.layerGroup();
+    grpTools = L.layerGroup().addTo(map);
+
+    // Live cursor coords & zoom readout
+    map.on("mousemove", (e) => {
+      const elTxt = document.getElementById("cursorCoordText");
+      if (elTxt) {
+        elTxt.textContent = `${e.latlng.lat.toFixed(5)}°, ${e.latlng.lng.toFixed(5)}°`;
+      }
+    });
+    map.on("zoomend", () => {
+      const elScale = document.getElementById("scaleReadout");
+      if (elScale) elScale.textContent = `Z: ${map.getZoom()}`;
+    });
+    map.on("move zoom resize", () => {
+      if (state.mainSwipeActive) {
+        applySwipeClip(map, mainSwipeLeftLayer, mainSwipeRightLayer, document.getElementById("mainSwipeLine"), state.mainSwipeRatio);
+      }
+    });
+    map.on("click", handleMainMapClick);
+
+    renderMainMapLayers();
+    wireSwipeDrag(document.getElementById("mainSwipeHandle"), el, (ratio) => {
+      state.mainSwipeRatio = ratio;
+      applySwipeClip(map, mainSwipeLeftLayer, mainSwipeRightLayer, document.getElementById("mainSwipeLine"), ratio);
+    });
+  }
+
+  function switchMainBasemap(key) {
+    if (!map || !TILE_DEFS[key]) return;
+    if (state.mainSwipeActive) toggleMainSwipe(false);
+    if (mainBaseLayer) map.removeLayer(mainBaseLayer);
+    mainBaseLayer = createTileLayer(key).addTo(map);
+    mainBaseLayer.bringToBack();
+    state.basemap = key;
+    document.querySelectorAll(".bm-card").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.basemap === key);
+    });
+    showToast(`Peta dasar: ${TILE_DEFS[key].label}`);
+  }
+
+  function toggleMainSwipe(force) {
+    if (!map) return;
+    const next = typeof force === "boolean" ? force : !state.mainSwipeActive;
+    state.mainSwipeActive = next;
+    document.getElementById("toolSwipe").classList.toggle("active", next);
+    document.getElementById("mainSwipeUI").classList.toggle("hidden", !next);
+
+    if (next) {
+      if (mainBaseLayer && map.hasLayer(mainBaseLayer)) map.removeLayer(mainBaseLayer);
+      mainSwipeLeftLayer = createTileLayer("s2_2020").addTo(map);
+      mainSwipeRightLayer = createTileLayer("satellite").addTo(map);
+      mainSwipeLeftLayer.bringToBack();
+      mainSwipeRightLayer.bringToBack();
+      applySwipeClip(map, mainSwipeLeftLayer, mainSwipeRightLayer, document.getElementById("mainSwipeLine"), state.mainSwipeRatio);
+      showToast("Mode Banding Satelit aktif: Kiri 2020 · Kanan Terbaru");
+    } else {
+      if (mainSwipeLeftLayer) {
+        map.removeLayer(mainSwipeLeftLayer);
+        mainSwipeLeftLayer = null;
+      }
+      if (mainSwipeRightLayer) {
+        map.removeLayer(mainSwipeRightLayer);
+        mainSwipeRightLayer = null;
+      }
+      if (mainBaseLayer && !map.hasLayer(mainBaseLayer)) {
+        mainBaseLayer.addTo(map).bringToBack();
+      }
+    }
+  }
+
+  function setActiveTool(tool) {
+    state.activeTool = state.activeTool === tool ? null : tool;
+    document.getElementById("toolCheckPoint").classList.toggle("active", state.activeTool === "check");
+    document.getElementById("toolMeasure").classList.toggle("active", state.activeTool === "measure");
+    document.getElementById("toolMarkFinding").classList.toggle("active", state.activeTool === "finding");
+
+    const banner = document.getElementById("toolModeBanner");
+    const txt = document.getElementById("toolModeText");
+    const finBtn = document.getElementById("toolModeFinish");
+
+    clearMeasureArtifacts();
+
+    if (!state.activeTool) {
+      banner.classList.add("hidden");
+      document.getElementById("morowaliMap").style.cursor = "";
+      return;
+    }
+
+    banner.classList.remove("hidden");
+    document.getElementById("morowaliMap").style.cursor = "crosshair";
+
+    if (state.activeTool === "check") {
+      txt.textContent = "Klik titik mana saja di peta untuk cek status IUP Resmi / Ilegal";
+      finBtn.classList.add("hidden");
+    } else if (state.activeTool === "measure") {
+      txt.textContent = "Klik beberapa titik sudut lahan pada peta untuk ukur luas (Ha)";
+      finBtn.classList.remove("hidden");
+      finBtn.textContent = "Hitung Luas";
+    } else if (state.activeTool === "finding") {
+      txt.textContent = "Klik lokasi tanah terbuka baru di peta untuk menandai temuan";
+      finBtn.classList.add("hidden");
+    }
+  }
+
+  function clearMeasureArtifacts() {
+    measurePts = [];
+    if (measureShape && grpTools) grpTools.removeLayer(measureShape);
+    measureShape = null;
+    measureMarkers.forEach((m) => grpTools?.removeLayer(m));
+    measureMarkers = [];
+  }
+
+  function handleMainMapClick(e) {
+    if (!state.activeTool) return;
+    const { lat, lng } = e.latlng;
+
+    if (state.activeTool === "check") {
+      const hits = checkCoordinateStatus(lat, lng);
+      grpTools.clearLayers();
+      L.circleMarker([lat, lng], {
+        radius: 8,
+        color: hits.length ? "#0079c1" : "#dc2626",
+        fillColor: "#ffb300",
+        fillOpacity: 0.9,
+        weight: 2.5
+      }).addTo(grpTools);
+
+      document.getElementById("pointCheckTitle").textContent = "Hasil Cek Koordinat IUP";
+      document.getElementById("pointCheckBody").innerHTML = renderCheckResultHtml(lat, lng, hits);
+      document.getElementById("pointCheckCard").classList.remove("hidden");
+      return;
+    }
+
+    if (state.activeTool === "finding") {
+      openFindingModal(lat, lng);
+      setActiveTool(null);
+      return;
+    }
+
+    if (state.activeTool === "measure") {
+      measurePts.push(e.latlng);
+      const m = L.circleMarker(e.latlng, { radius: 4, color: "#fff", fillColor: "#ffb300", fillOpacity: 1, weight: 1.5 }).addTo(grpTools);
+      measureMarkers.push(m);
+      if (measureShape) grpTools.removeLayer(measureShape);
+
+      if (measurePts.length >= 3) {
+        measureShape = L.polygon(measurePts, { color: "#ffb300", weight: 2.5, fillColor: "#ffb300", fillOpacity: 0.28 }).addTo(grpTools);
+        const areaHa = sphericalAreaHa(measurePts);
+        document.getElementById("toolModeText").textContent = `${measurePts.length} titik · Estimasi luas: ${formatHa(areaHa)} ha`;
+      } else if (measurePts.length === 2) {
+        measureShape = L.polyline(measurePts, { color: "#ffb300", weight: 2.5 }).addTo(grpTools);
+        const distM = measurePts[0].distanceTo(measurePts[1]);
+        document.getElementById("toolModeText").textContent = `Jarak sementara: ${nf.format(distM / 1000)} km (tambah titik untuk luas)`;
+      }
+    }
+  }
+
+  function renderMainMapLayers() {
+    if (!map) return;
+    [grpResmi, grpEval, grpDicabut, grpIlegal, grpPantau, grpFindings, grpLandmarks, grpLabels].forEach((g) => g.clearLayers());
+    companyPolyMap.clear();
+    zonePolyMap.clear();
+
+    // Companies (Resmi / Evaluasi / Dicabut)
+    for (const c of state.companies) {
+      const cat = c.kategoriHukum || "resmi";
+      const targetGrp = cat === "dicabut" ? grpDicabut : cat === "evaluasi" ? grpEval : grpResmi;
+      const bm = badgeMeta(c);
+      const polys = [];
+
+      for (const iup of c.daftarIup || []) {
+        if (!Array.isArray(iup.polygon) || iup.polygon.length < 3) continue;
+        const poly = L.polygon(iup.polygon, {
+          color: cat === "dicabut" ? "#475569" : cat === "evaluasi" ? "#d97706" : c.warna,
+          weight: cat === "dicabut" ? 2.2 : 2.3,
+          dashArray: cat === "dicabut" ? "7 5" : null,
+          fillColor: cat === "dicabut" ? "#64748b" : cat === "evaluasi" ? "#f59e0b" : c.warna,
+          fillOpacity: cat === "dicabut" ? 0.22 : 0.30
+        });
+
+        const ownerPreview = (c.pemilik || [])
+          .slice(0, 2)
+          .map((p) => `• ${escapeHtml(p.nama)}${p.porsi != null ? ` (${nf.format(p.porsi)}%)` : ""}`)
+          .join("<br/>");
+
+        poly.bindTooltip(
+          `<strong>${escapeHtml(c.nama)}</strong><br/>${escapeHtml(bm.label)} · ${formatHa(iup.luasHa)} ha`,
+          { sticky: true }
+        );
+        poly.bindPopup(
+          `<div>
+            <div class="esri-pop-head ${bm.popCls}">${escapeHtml(c.nama)}</div>
+            <div class="esri-pop-body">
+              <div style="margin-bottom:5px"><span class="badge ${bm.cls}">${escapeHtml(bm.label)}</span></div>
+              <div class="esri-pop-kv"><strong>Blok:</strong> ${escapeHtml(iup.blok)}</div>
+              <div class="esri-pop-kv"><strong>SK IUP:</strong> <span class="mono-val">${escapeHtml(iup.nomorSk)}</span></div>
+              <div class="esri-pop-kv"><strong>Luas:</strong> ${formatHa(iup.luasHa)} ha · ${escapeHtml(c.kecamatan)}</div>
+              <div class="esri-pop-kv"><strong>Status:</strong> ${escapeHtml(c.statusCnc || c.statusOperasi)}</div>
+              <div class="esri-pop-owners"><strong>Pemilik / Saham:</strong><br/>${ownerPreview}</div>
+            </div>
+            <div class="esri-pop-foot">
+              <button class="btn-esdm-primary btn-xs" type="button" data-open-detail="${escapeHtml(c.id)}">Denah &amp; Detail</button>
+              <button class="btn-esdm-outline btn-xs" type="button" data-jump-sat="${c.center[0]},${c.center[1]},13">Cek Satelit</button>
+            </div>
+          </div>`
+        );
+
+        poly.addTo(targetGrp);
+        polys.push(poly);
+      }
+
+      if (polys.length) companyPolyMap.set(c.id, polys);
+      if (c.center) {
+        L.marker(c.center, {
+          interactive: false,
+          icon: L.divIcon({
+            className: "map-poly-label",
+            html: `<span style="background:rgba(15,23,32,0.82);color:#fff;padding:1px 5px;border-radius:3px;font:700 10px 'JetBrains Mono',monospace;white-space:nowrap;border:1px solid rgba(255,255,255,0.45)">${escapeHtml(c.singkatan || truncate(c.nama, 6))}</span>`,
+            iconSize: [0, 0]
+          })
+        }).addTo(grpLabels);
+      }
+    }
+
+    // Illegal / Outside-IUP / Satellite Watch Zones
+    for (const z of state.illegalZones) {
+      const zm = zoneBadgeMeta(z);
+      const targetGrp = z.jenisKasus === "verifikasi_satelit" ? grpPantau : grpIlegal;
+      if (!Array.isArray(z.polygon) || z.polygon.length < 3) continue;
+
+      const poly = L.polygon(z.polygon, {
+        color: zm.color,
+        weight: 2.8,
+        dashArray: z.jenisKasus === "verifikasi_satelit" ? "6 4" : "4 3",
+        fillColor: zm.color,
+        fillOpacity: z.jenisKasus === "verifikasi_satelit" ? 0.18 : 0.42
+      });
+
+      poly.bindTooltip(`<strong>${escapeHtml(z.badgeText)}</strong><br/>${escapeHtml(z.nama)}`, { sticky: true });
+      poly.bindPopup(
+        `<div>
+          <div class="esri-pop-head ${zm.popCls}">${escapeHtml(z.badgeText)}</div>
+          <div class="esri-pop-body">
+            <div style="font-weight:800;margin-bottom:4px">${escapeHtml(z.nama)}</div>
+            <div class="esri-pop-kv"><strong>Lokasi:</strong> ${escapeHtml(z.lokasi)}</div>
+            <div class="esri-pop-kv"><strong>Rincian Luas:</strong> ${escapeHtml(z.rincianLuas)}</div>
+            <div class="esri-pop-kv"><strong>Instansi:</strong> ${escapeHtml(z.instansiPenindak)}</div>
+            <div class="esri-pop-kv"><strong>Tanggal:</strong> ${escapeHtml(z.tanggal)}</div>
+            <div class="esri-pop-kv"><strong>Potensi Denda:</strong> ${escapeHtml(z.dendaPotensi)}</div>
+          </div>
+          <div class="esri-pop-foot">
+            <button class="btn-esdm-danger btn-xs" type="button" data-jump-sat="${z.center[0]},${z.center[1]},13">Cek di Citra Satelit</button>
+            <a class="btn-esdm-outline btn-xs" href="${escapeHtml(z.sumberUrl)}" target="_blank" rel="noopener">Sumber &#8599;</a>
+          </div>
+        </div>`
+      );
+
+      poly.addTo(targetGrp);
+      zonePolyMap.set(z.id, poly);
+    }
+
+    // User Satellite Findings Pins
+    for (const f of state.findings) {
+      const marker = L.circleMarker([f.lat, f.lng], {
+        radius: 8,
+        color: "#ffffff",
+        weight: 2,
+        fillColor: "#dc2626",
+        fillOpacity: 0.95
+      });
+      marker.bindPopup(
+        `<div>
+          <div class="esri-pop-head pop-illegal">Temuan Satelit Lokal</div>
+          <div class="esri-pop-body">
+            <div style="font-weight:800;margin-bottom:3px">${escapeHtml(f.judul)}</div>
+            <div class="esri-pop-kv"><strong>Koordinat:</strong> <span class="mono-val">${Number(f.lat).toFixed(5)}, ${Number(f.lng).toFixed(5)}</span></div>
+            <div class="esri-pop-kv"><strong>Est. Luas:</strong> ${f.luasHa ? `${formatHa(f.luasHa)} ha` : "-"}</div>
+            <div class="esri-pop-kv"><strong>Citra:</strong> ${escapeHtml(f.citra || "-")}</div>
+            <div class="esri-pop-kv">${escapeHtml(f.catatan || "")}</div>
+          </div>
+        </div>`
+      );
+      marker.addTo(grpFindings);
+    }
+
+    // Landmarks (PT IMIP & Cagar Alam)
+    for (const lm of window.MOROWALI_LANDMARKS || []) {
+      const isConservation = lm.id.includes("cagar");
+      const poly = L.polygon(lm.polygon, {
+        color: isConservation ? "#15803d" : "#f59e0b",
+        weight: 2,
+        dashArray: "6 5",
+        fillColor: isConservation ? "#22c55e" : "#f59e0b",
+        fillOpacity: 0.16
+      });
+      poly.bindPopup(
+        `<div>
+          <div class="esri-pop-head">${escapeHtml(lm.kategori)}</div>
+          <div class="esri-pop-body">
+            <div style="font-weight:800;margin-bottom:4px">${escapeHtml(lm.nama)}</div>
+            <div class="esri-pop-kv"><strong>Lokasi:</strong> ${escapeHtml(lm.lokasi)}</div>
+            <div class="esri-pop-kv">${escapeHtml(lm.deskripsi)}</div>
+          </div>
+        </div>`
+      );
+      poly.addTo(grpLandmarks);
+    }
+
+    syncLayerVisibility();
+  }
+
+  function syncLayerVisibility() {
+    if (!map) return;
+    const toggle = (grp, on) => {
+      if (on && !map.hasLayer(grp)) grp.addTo(map);
+      if (!on && map.hasLayer(grp)) map.removeLayer(grp);
+    };
+    toggle(grpResmi, state.layers.resmi);
+    toggle(grpEval, state.layers.evaluasi);
+    toggle(grpDicabut, state.layers.dicabut);
+    toggle(grpIlegal, state.layers.ilegal);
+    toggle(grpPantau, state.layers.pantau);
+    toggle(grpFindings, state.layers.userFindings);
+    toggle(grpLandmarks, state.layers.landmarks);
+    toggle(grpLabels, state.layers.labels);
+  }
+
+  function fitAllMorowali() {
+    if (!map) return;
+    map.setView([-2.85, 122.10], 10);
+  }
+
+  function focusCompanyOnMap(id) {
+    switchPortalTab("gis");
+    const polys = companyPolyMap.get(id);
+    if (polys && polys.length && map) {
+      const grp = L.featureGroup(polys);
+      map.fitBounds(grp.getBounds(), { padding: [70, 70], maxZoom: 13 });
+      setTimeout(() => polys[0].openPopup(), 220);
+    }
+  }
+
+  function focusZoneOnMap(id) {
+    switchPortalTab("gis");
+    const poly = zonePolyMap.get(id);
+    if (poly && map) {
+      map.fitBounds(poly.getBounds(), { padding: [90, 90], maxZoom: 13 });
+      setTimeout(() => poly.openPopup(), 220);
+    }
+  }
+
+  // ---- Dedicated Satellite Compare Studio (#satCompareMap) ----
+  function initSatCompareMap() {
+    if (satMap) {
+      satMap.invalidateSize();
+      return;
+    }
+    const el = document.getElementById("satCompareMap");
+    if (!el || typeof L === "undefined") return;
+
+    satMap = L.map(el, {
+      center: [-3.062, 122.225],
+      zoom: 12,
+      zoomControl: true
+    });
+
+    satLeftLayer = createTileLayer(state.satLeftKey).addTo(satMap);
+    satRightLayer = createTileLayer(state.satRightKey).addTo(satMap);
+    satOverlayGroup = L.layerGroup().addTo(satMap);
+    satFindingGroup = L.layerGroup().addTo(satMap);
+
+    renderSatOverlays();
+    applySwipeClip(satMap, satLeftLayer, satRightLayer, document.getElementById("satSwipeLine"), state.satSwipeRatio);
+
+    satMap.on("move zoom resize", () => {
+      applySwipeClip(satMap, satLeftLayer, satRightLayer, document.getElementById("satSwipeLine"), state.satSwipeRatio);
+    });
+
+    wireSwipeDrag(document.getElementById("satSwipeHandle"), el, (ratio) => {
+      state.satSwipeRatio = ratio;
+      applySwipeClip(satMap, satLeftLayer, satRightLayer, document.getElementById("satSwipeLine"), ratio);
+    });
+  }
+
+  function updateSatImagery(side, key) {
+    if (!satMap || !TILE_DEFS[key]) return;
+    if (side === "left") {
+      if (satLeftLayer) satMap.removeLayer(satLeftLayer);
+      satLeftLayer = createTileLayer(key).addTo(satMap).bringToBack();
+      state.satLeftKey = key;
+      document.getElementById("satBadgeLeft").textContent = TILE_DEFS[key].label;
+    } else {
+      if (satRightLayer) satMap.removeLayer(satRightLayer);
+      satRightLayer = createTileLayer(key).addTo(satMap).bringToBack();
+      state.satRightKey = key;
+      document.getElementById("satBadgeRight").textContent = TILE_DEFS[key].label;
+    }
+    applySwipeClip(satMap, satLeftLayer, satRightLayer, document.getElementById("satSwipeLine"), state.satSwipeRatio);
+  }
+
+  function renderSatOverlays() {
+    if (!satMap || !satOverlayGroup) return;
+    satOverlayGroup.clearLayers();
+    satFindingGroup.clearLayers();
+
+    for (const c of state.companies) {
+      const cat = c.kategoriHukum || "resmi";
+      const color = cat === "dicabut" ? "#cbd5e1" : cat === "evaluasi" ? "#fbbf24" : "#38bdf8";
+      for (const iup of c.daftarIup || []) {
+        if (!Array.isArray(iup.polygon) || iup.polygon.length < 3) continue;
+        L.polygon(iup.polygon, {
+          color,
+          weight: 2.2,
+          dashArray: cat === "dicabut" ? "6 5" : null,
+          fillOpacity: 0.04
+        })
+          .bindTooltip(`${c.nama} (${badgeMeta(c).label})`, { sticky: true })
+          .addTo(satOverlayGroup);
+      }
+    }
+
+    for (const z of state.illegalZones) {
+      const color = z.jenisKasus === "verifikasi_satelit" ? "#e879f9" : "#ef4444";
+      L.polygon(z.polygon, {
+        color,
+        weight: 2.8,
+        dashArray: "5 4",
+        fillColor: color,
+        fillOpacity: 0.16
+      })
+        .bindTooltip(`${z.badgeText}: ${z.nama}`, { sticky: true })
+        .addTo(satOverlayGroup);
+    }
+
+    for (const f of state.findings) {
+      L.circleMarker([f.lat, f.lng], {
+        radius: 7,
+        color: "#fff",
+        weight: 2,
+        fillColor: "#dc2626",
+        fillOpacity: 1
+      })
+        .bindTooltip(f.judul, { sticky: true })
+        .addTo(satFindingGroup);
+    }
+  }
+
+  function jumpSatellite(lat, lng, zoom = 13) {
+    switchPortalTab("satelit");
+    setTimeout(() => {
+      if (satMap) {
+        satMap.setView([lat, lng], zoom);
+        applySwipeClip(satMap, satLeftLayer, satRightLayer, document.getElementById("satSwipeLine"), state.satSwipeRatio);
+      }
+    }, 100);
+  }
+
+  // ---- Portal Navigation ----
+  function switchPortalTab(tab) {
+    state.portalTab = tab;
+    const views = {
+      gis: "viewGis",
+      satelit: "viewSatelit",
+      direktori: "viewDirektori",
+      denah: "viewDenah",
+      panduan: "viewPanduan"
+    };
+    Object.entries(views).forEach(([k, id]) => {
+      document.getElementById(id)?.classList.toggle("active", k === tab);
+      document.getElementById(id)?.classList.toggle("hidden", k !== tab);
+    });
+    document.querySelectorAll(".momi-nav-btn").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.portalTab === tab);
+    });
+
+    if (tab === "gis" && map) {
+      setTimeout(() => {
+        map.invalidateSize();
+        if (state.mainSwipeActive) {
+          applySwipeClip(map, mainSwipeLeftLayer, mainSwipeRightLayer, document.getElementById("mainSwipeLine"), state.mainSwipeRatio);
+        }
+      }, 60);
+    } else if (tab === "satelit") {
+      setTimeout(() => initSatCompareMap(), 60);
+    } else if (tab === "denah") {
+      renderCollectiveBlueprint();
+    } else if (tab === "panduan") {
+      renderCharts();
+    }
+  }
+
+  function openSideTab(tabKey) {
+    const dock = document.getElementById("rightDock");
+    dock.classList.remove("closed", "collapsed");
+    document.getElementById("btnReopenDock").classList.add("hidden");
+
+    const titles = {
+      layers: "Peta Aktif",
+      list: "Daftar IUP & Kasus",
+      legend: "Legenda Peta",
+      info: "Informasi Portal"
+    };
+    document.getElementById("dockTitle").textContent = titles[tabKey] || "Panel";
+    document.querySelectorAll(".dock-tab").forEach((b) => b.classList.toggle("active", b.dataset.sideTab === tabKey));
+    document.getElementById("sidePaneLayers").classList.toggle("hidden", tabKey !== "layers");
+    document.getElementById("sidePaneList").classList.toggle("hidden", tabKey !== "list");
+    document.getElementById("sidePaneLegend").classList.toggle("hidden", tabKey !== "legend");
+    document.getElementById("sidePaneInfo").classList.toggle("hidden", tabKey !== "info");
+  }
+
+  // ---- Side Index List ----
+  function renderSideIndexList() {
+    const host = document.getElementById("sideIndexList");
+    if (!host) return;
+    const f = state.sideFilter;
+    const items = [];
+
+    if (f === "all" || f === "ilegal") {
+      for (const z of state.illegalZones) {
+        const zm = zoneBadgeMeta(z);
+        items.push(`
+          <button type="button" class="idx-card" style="border-left-color:${zm.color}" data-focus-zone="${escapeHtml(z.id)}">
+            <div class="idx-card-title">${escapeHtml(z.nama)}</div>
+            <div class="idx-card-meta">
+              <span class="badge ${zm.cls}">${escapeHtml(z.badgeText)}</span>
+              <span>${escapeHtml(z.kecamatan)}</span>
+            </div>
+          </button>`);
+      }
+    }
+
+    for (const c of state.companies) {
+      if (f !== "all" && f !== "ilegal" && c.kategoriHukum !== f) continue;
+      if (f === "ilegal") continue;
+      const bm = badgeMeta(c);
+      const borderColor = c.kategoriHukum === "dicabut" ? "#475569" : c.kategoriHukum === "evaluasi" ? "#d97706" : c.warna;
+      items.push(`
+        <button type="button" class="idx-card" style="border-left-color:${borderColor}" data-focus-company="${escapeHtml(c.id)}">
+          <div class="idx-card-title">${escapeHtml(c.nama)}</div>
+          <div class="idx-card-meta">
+            <span class="badge ${bm.cls}">${escapeHtml(bm.label)}</span>
+            <span class="mono-val">${formatHa(c.totalLuasHa)} ha</span>
+          </div>
+        </button>`);
+    }
+
+    host.innerHTML = items.join("") || `<p class="muted small-text">Tidak ada item.</p>`;
+  }
+
+  // ---- Attribute Table Drawer ----
+  function renderAttrDrawerTable() {
+    const head = document.getElementById("attrTableHead");
+    const body = document.getElementById("attrTableBody");
+    if (!head || !body) return;
+
+    if (state.attrTab === "iup") {
+      head.innerHTML = `<tr><th>Nama Perusahaan</th><th>Status</th><th>Kecamatan</th><th>Nomor SK / Pencabutan</th><th>Luas (Ha)</th><th>Aksi</th></tr>`;
+      body.innerHTML = state.companies
+        .map((c) => {
+          const bm = badgeMeta(c);
+          const sk = c.daftarIup?.[0]?.nomorSk || "-";
+          return `
+            <tr data-focus-company="${escapeHtml(c.id)}">
+              <td><strong>${escapeHtml(c.nama)}</strong></td>
+              <td><span class="badge ${bm.cls}">${escapeHtml(bm.label)}</span></td>
+              <td>${escapeHtml(c.kecamatan)}</td>
+              <td class="mono-val">${escapeHtml(truncate(sk, 40))}</td>
+              <td class="mono-val">${formatHa(c.totalLuasHa)}</td>
+              <td><button type="button" class="btn-esdm-outline btn-xs" data-open-detail="${escapeHtml(c.id)}">Detail</button></td>
+            </tr>`;
+        })
+        .join("");
+    } else {
+      head.innerHTML = `<tr><th>Kasus / Zona</th><th>Status</th><th>Kecamatan</th><th>Luas / Dampak</th><th>Instansi</th><th>Tanggal</th></tr>`;
+      body.innerHTML = state.illegalZones
+        .map((z) => {
+          const zm = zoneBadgeMeta(z);
+          return `
+            <tr data-focus-zone="${escapeHtml(z.id)}">
+              <td><strong>${escapeHtml(z.nama)}</strong></td>
+              <td><span class="badge ${zm.cls}">${escapeHtml(z.badgeText)}</span></td>
+              <td>${escapeHtml(z.kecamatan)}</td>
+              <td>${escapeHtml(truncate(z.rincianLuas, 48))}</td>
+              <td>${escapeHtml(truncate(z.instansiPenindak, 38))}</td>
+              <td class="mono-val">${escapeHtml(z.tanggal)}</td>
+            </tr>`;
+        })
+        .join("");
+    }
+  }
+
+  // ---- Filtering & Rendering Directory ----
   function applyFilters() {
     const q = state.search.trim().toLowerCase();
     const list = state.companies.filter((c) => {
-      if (state.kecamatan && !(c.kecamatanList || [c.kecamatan]).some((k) => k.includes(state.kecamatan))) {
-        return false;
-      }
-      if (state.statusTag && c.statusTag !== state.statusTag) {
-        return false;
-      }
+      if (state.kecamatan && !(c.kecamatanList || [c.kecamatan]).some((k) => k.includes(state.kecamatan))) return false;
+      if (state.statusFilter && c.kategoriHukum !== state.statusFilter) return false;
       if (state.ownership === "publik" && !c.kepemilikanPublik) return false;
       if (state.ownership === "tertutup" && c.kepemilikanPublik) return false;
       if (q) {
@@ -164,248 +1046,245 @@
 
     const dir = state.sortDir === "asc" ? 1 : -1;
     list.sort((a, b) => {
-      const k = state.sortKey;
-      if (k === "totalLuasHa") {
+      if (state.sortKey === "totalLuasHa") {
         return ((Number(a.totalLuasHa) || 0) - (Number(b.totalLuasHa) || 0)) * dir;
       }
-      return String(a[k] ?? "").localeCompare(String(b[k] ?? ""), "id") * dir;
+      return String(a[state.sortKey] ?? "").localeCompare(String(b[state.sortKey] ?? ""), "id") * dir;
     });
 
     state.filtered = list;
-    renderAll();
+    renderDirectory();
+    if (state.portalTab === "denah") renderCollectiveBlueprint();
   }
 
-  // ---- KPIs ----
-  function renderKpis() {
-    const items = state.filtered;
-    const totalIups = items.reduce((s, c) => s + (c.daftarIup?.length || 0), 0);
-    const totalArea = items.reduce((s, c) => s + (Number(c.totalLuasHa) || 0), 0);
-    const publicOwners = items.filter((c) => c.kepemilikanPublik).length;
+  function renderDirectory() {
+    const tbody = document.getElementById("companyTableBody");
+    const cards = document.getElementById("cardsViewWrap");
+    const empty = document.getElementById("emptyState");
+    const totalHa = state.filtered.reduce((s, c) => s + (Number(c.totalLuasHa) || 0), 0);
 
-    document.getElementById("kpiCompanies").textContent = items.length;
-    document.getElementById("kpiCompaniesSub").textContent = `dari ${state.companies.length} total entitas terdata`;
-    document.getElementById("kpiIups").textContent = totalIups;
-    document.getElementById("kpiArea").textContent = formatHa(totalArea);
-    document.getElementById("kpiAreaKm").textContent = `≈ ${nf.format(totalArea / 100)} km² wilayah izin`;
-    document.getElementById("kpiOwners").textContent = `${publicOwners} PT`;
-    document.getElementById("legendCount").textContent = `${items.length} PT`;
-    document.getElementById("dirShownCount").textContent = items.length;
-  }
+    document.getElementById("dirShownCount").textContent = state.filtered.length;
+    document.getElementById("dirShownArea").textContent = formatHa(totalHa);
+    empty.classList.toggle("hidden", state.filtered.length > 0);
 
-  // ---- Leaflet Map ----
-  function initMap() {
-    const el = document.getElementById("morowaliMap");
-    if (!el || typeof L === "undefined") return;
-
-    map = L.map(el, {
-      center: [-2.85, 122.12],
-      zoom: 10,
-      zoomControl: true
-    });
-
-    baseLayers = {
-      topo: L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", {
-        maxZoom: 16,
-        attribution: "&copy; OpenStreetMap, SRTM | OpenTopoMap"
-      }),
-      satellite: L.tileLayer(
-        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-        {
-          maxZoom: 18,
-          attribution: "Tiles &copy; Esri World Imagery"
-        }
-      ),
-      osm: L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        maxZoom: 18,
-        attribution: "&copy; OpenStreetMap contributors"
+    tbody.innerHTML = state.filtered
+      .map((c) => {
+        const bm = badgeMeta(c);
+        const iupsHtml = (c.daftarIup || [])
+          .map(
+            (i) => `
+            <div class="iup-mini">
+              <code>${escapeHtml(i.nomorSk)}</code>
+              <div>${escapeHtml(i.blok)} · ${formatHa(i.luasHa)} ha</div>
+            </div>`
+          )
+          .join("");
+        const ownersHtml = (c.pemilik || [])
+          .slice(0, 2)
+          .map((p) => `<div>• <strong>${escapeHtml(p.nama)}</strong>${p.porsi != null ? ` (${nf.format(p.porsi)}%)` : ""}</div>`)
+          .join("");
+        return `
+          <tr>
+            <td>
+              <div class="co-cell">
+                <span class="co-dot" style="background:${escapeHtml(c.kategoriHukum === "dicabut" ? "#475569" : c.warna)}"></span>
+                <div>
+                  <div class="co-name">${escapeHtml(c.nama)}</div>
+                  <div class="co-sub">${escapeHtml(c.subJudul || c.komoditas)}</div>
+                </div>
+              </div>
+            </td>
+            <td><span class="badge ${bm.cls}">${escapeHtml(bm.label)}</span><div class="co-sub" style="margin-top:3px">${escapeHtml(truncate(c.statusCnc, 34))}</div></td>
+            <td><strong>${escapeHtml(c.kecamatan)}</strong><div class="co-sub">${escapeHtml(truncate(c.lokasiLengkap, 46))}</div></td>
+            <td>${iupsHtml}</td>
+            <td class="num-col"><strong>${formatHa(c.totalLuasHa)}</strong></td>
+            <td style="font-size:0.74rem">${ownersHtml}</td>
+            <td>
+              <div class="action-stack">
+                <button class="btn-esdm-primary btn-xs" type="button" data-open-detail="${escapeHtml(c.id)}">Denah &amp; Detail</button>
+                <button class="btn-esdm-outline btn-xs" type="button" data-focus-company="${escapeHtml(c.id)}">Lihat Peta</button>
+              </div>
+            </td>
+          </tr>`;
       })
-    };
+      .join("");
 
-    baseLayers.topo.addTo(map);
-    iupLayerGroup = L.layerGroup().addTo(map);
-    landmarkLayerGroup = L.layerGroup().addTo(map);
-    renderLandmarks();
-  }
-
-  function switchBasemap(key) {
-    if (!map || !baseLayers[key]) return;
-    Object.values(baseLayers).forEach((layer) => {
-      if (map.hasLayer(layer)) map.removeLayer(layer);
-    });
-    baseLayers[key].addTo(map);
-    state.basemap = key;
-    document.querySelectorAll("[data-basemap]").forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.basemap === key);
-    });
-  }
-
-  function renderLandmarks() {
-    if (!landmarkLayerGroup) return;
-    landmarkLayerGroup.clearLayers();
-    if (!state.showImip) return;
-
-    for (const lm of window.MOROWALI_LANDMARKS || []) {
-      const poly = L.polygon(lm.polygon, {
-        color: "#F59E0B",
-        weight: 2,
-        dashArray: "6 5",
-        fillColor: "#F59E0B",
-        fillOpacity: 0.22
-      });
-      poly.bindPopup(
-        `<div>
-          <span class="badge badge-amber" style="margin-bottom:5px">${escapeHtml(lm.kategori)}</span>
-          <h4 class="popup-title">${escapeHtml(lm.nama)}</h4>
-          <div class="popup-sub">${escapeHtml(lm.lokasi)}</div>
-          <div class="popup-kv">${escapeHtml(lm.deskripsi)}</div>
-        </div>`
-      );
-      poly.bindTooltip(lm.nama, { sticky: true });
-      poly.addTo(landmarkLayerGroup);
-    }
-  }
-
-  function renderMapLayers() {
-    if (!map || !iupLayerGroup) return;
-    iupLayerGroup.clearLayers();
-    polygonMap.clear();
-
-    const bounds = [];
-
-    for (const c of state.filtered) {
-      const polys = [];
-      for (const iup of c.daftarIup || []) {
-        if (!Array.isArray(iup.polygon) || iup.polygon.length < 3) continue;
-        const isActive = state.activeCompanyId === c.id;
-        const layer = L.polygon(iup.polygon, {
-          color: isActive ? "#111827" : c.warna,
-          weight: isActive ? 3.5 : 2,
-          fillColor: c.warna,
-          fillOpacity: isActive ? 0.52 : 0.30
-        });
-
-        const ownerSummary = (c.pemilik || [])
-          .slice(0, 3)
-          .map((p) => `• ${escapeHtml(p.nama)}${p.porsi != null ? ` (${nf.format(p.porsi)}%)` : ""}`)
-          .join("<br/>");
-
-        layer.bindTooltip(
-          `<strong>${escapeHtml(c.nama)}</strong><br/>${escapeHtml(iup.blok)} · ${formatHa(iup.luasHa)} ha`,
-          { sticky: true }
-        );
-
-        layer.bindPopup(
-          `<div>
-            <span class="badge ${badgeClass(c.statusTag)}" style="margin-bottom:5px">${escapeHtml(badgeLabel(c.statusTag))}</span>
-            <h4 class="popup-title">${escapeHtml(c.nama)}</h4>
-            <div class="popup-sub">${escapeHtml(c.kecamatan)} · ${escapeHtml(iup.blok)}</div>
-            <div class="popup-kv"><strong>SK IUP:</strong> <span class="mono-val">${escapeHtml(iup.nomorSk)}</span></div>
-            <div class="popup-kv"><strong>Luas:</strong> ${formatHa(iup.luasHa)} ha (total PT: ${formatHa(c.totalLuasHa)} ha)</div>
-            <div class="popup-owners"><strong>Pemilik / Pemegang Saham:</strong><br/>${ownerSummary}</div>
-            <div class="popup-actions">
-              <button class="btn btn-sm btn-primary" type="button" data-open-detail="${escapeHtml(c.id)}">Sketsa Denah &amp; Detail</button>
+    cards.innerHTML = state.filtered
+      .map((c) => {
+        const bm = badgeMeta(c);
+        const primarySk = c.daftarIup?.[0]?.nomorSk || "-";
+        return `
+          <article class="co-card cat-${escapeHtml(c.kategoriHukum || "resmi")}">
+            <div class="co-card-top">
+              <div>
+                <span class="badge ${bm.cls}">${escapeHtml(bm.label)}</span>
+                <h3 class="co-card-title">${escapeHtml(c.nama)}</h3>
+                <div class="co-sub">${escapeHtml(c.kecamatan)}</div>
+              </div>
+              <div class="co-card-area">${formatHa(c.totalLuasHa)} ha</div>
             </div>
-          </div>`
-        );
-
-        layer.on("click", () => {
-          state.activeCompanyId = c.id;
-          highlightLegend(c.id);
-        });
-
-        layer.addTo(iupLayerGroup);
-        polys.push(layer);
-        bounds.push(...iup.polygon);
-      }
-
-      if (polys.length) polygonMap.set(c.id, polys);
-    }
-
-    renderMapLegend();
-    if (bounds.length && !state.activeCompanyId) {
-      map.fitBounds(bounds, { padding: [28, 28], maxZoom: 12 });
-    }
+            <div class="iup-mini">
+              <code>${escapeHtml(primarySk)}</code>
+              <div>${escapeHtml(c.statusCnc || c.statusOperasi)}</div>
+            </div>
+            <div class="co-card-footer">
+              <button class="btn-esdm-primary btn-xs" type="button" data-open-detail="${escapeHtml(c.id)}">Detail &amp; Denah</button>
+              <button class="btn-esdm-outline btn-xs" type="button" data-focus-company="${escapeHtml(c.id)}">Peta GIS</button>
+              <button class="btn-esdm-outline btn-xs" type="button" data-jump-sat="${c.center[0]},${c.center[1]},13">Cek Satelit</button>
+            </div>
+          </article>`;
+      })
+      .join("");
   }
 
-  function renderMapLegend() {
-    const host = document.getElementById("mapLegendList");
+  function renderIllegalCases() {
+    const host = document.getElementById("illegalCasesGrid");
     if (!host) return;
-    host.innerHTML = state.filtered
+    const list = state.illegalZones.filter((z) => state.illegalFilter === "all" || z.jenisKasus === state.illegalFilter);
+    host.innerHTML = list
+      .map((z) => {
+        const zm = zoneBadgeMeta(z);
+        return `
+          <article class="illegal-card type-${escapeHtml(z.jenisKasus)}">
+            <div class="illegal-card-head">
+              <div>
+                <span class="badge ${zm.cls}">${escapeHtml(z.badgeText)}</span>
+                <h3>${escapeHtml(z.nama)}</h3>
+              </div>
+              <span class="mono-val" style="font-size:0.74rem;color:#666;white-space:nowrap">${escapeHtml(z.tanggal)}</span>
+            </div>
+            <div class="il-kv"><strong>Status Verifikasi:</strong> ${escapeHtml(z.statusVerifikasi)}</div>
+            <div class="il-kv"><strong>Lokasi:</strong> ${escapeHtml(z.lokasi)}</div>
+            <div class="il-kv"><strong>Luas / Rincian:</strong> ${escapeHtml(z.rincianLuas)}</div>
+            <div class="il-kv"><strong>Pihak Terkait:</strong> ${escapeHtml(z.pihakTerkait)}</div>
+            <div class="il-kv"><strong>Modus / Temuan:</strong> ${escapeHtml(z.modus)}</div>
+            <div class="il-kv"><strong>Instansi:</strong> ${escapeHtml(z.instansiPenindak)}</div>
+            ${z.jenisKasus === "penindakan" ? `<div class="il-fine">Potensi Sanksi / Denda: ${escapeHtml(z.dendaPotensi)}</div>` : ""}
+            <div class="il-footer">
+              <button class="btn-esdm-primary btn-xs" type="button" data-focus-zone="${escapeHtml(z.id)}">Tampilkan di Peta</button>
+              <button class="btn-esdm-danger btn-xs" type="button" data-jump-sat="${z.center[0]},${z.center[1]},13">Banding Citra Satelit</button>
+              <a class="btn-esdm-outline btn-xs" href="${escapeHtml(z.sumberUrl)}" target="_blank" rel="noopener">Sumber &#8599;</a>
+            </div>
+          </article>`;
+      })
+      .join("");
+  }
+
+  function renderFindingsList() {
+    const host = document.getElementById("myFindingsList");
+    if (!host) return;
+    if (!state.findings.length) {
+      host.innerHTML = `<p class="muted small-text" style="margin:0">Belum ada titik temuan yang disimpan. Gunakan tombol <strong>+ Tandai Temuan Lahan Baru</strong> atau ikon segitiga merah di Peta GIS.</p>`;
+      return;
+    }
+    host.innerHTML = state.findings
       .map(
-        (c) => `
-      <button type="button" class="legend-item ${state.activeCompanyId === c.id ? "active" : ""}" data-focus-id="${escapeHtml(c.id)}">
-        <span class="legend-swatch" style="background:${escapeHtml(c.warna)}"></span>
-        <span class="legend-item-info">
-          <div class="legend-item-name">${escapeHtml(c.nama)}</div>
-          <div class="legend-item-meta">
-            <span>${escapeHtml(c.kecamatan)}</span>
-            <span class="mono-val">${formatHa(c.totalLuasHa)} ha</span>
+        (f) => `
+        <div class="finding-row">
+          <div>
+            <strong>${escapeHtml(f.judul)}</strong>
+            <div class="mono-val" style="font-size:0.69rem;color:#666">${Number(f.lat).toFixed(5)}, ${Number(f.lng).toFixed(5)} · ${f.luasHa ? formatHa(f.luasHa) + " ha" : "-"}</div>
+            <div style="color:#555;margin-top:2px">${escapeHtml(f.catatan || "")}</div>
           </div>
-        </span>
-      </button>`
+          <div style="display:flex;flex-direction:column;gap:4px">
+            <button type="button" class="btn-esdm-outline btn-xs" data-jump-sat="${f.lat},${f.lng},14">Lihat</button>
+            <button type="button" class="btn-esdm-outline btn-xs" data-del-finding="${escapeHtml(f.id)}">Hapus</button>
+          </div>
+        </div>`
       )
       .join("");
   }
 
-  function highlightLegend(id) {
-    document.querySelectorAll(".legend-item").forEach((el) => {
-      el.classList.toggle("active", el.dataset.focusId === id);
-    });
-  }
-
-  function focusCompanyOnMap(id) {
-    state.activeCompanyId = id;
-    if (state.mapMode !== "geo") setMapMode("geo");
-    renderMapLayers();
-    const layers = polygonMap.get(id);
-    if (layers && layers.length && map) {
-      const group = L.featureGroup(layers);
-      map.fitBounds(group.getBounds(), { padding: [60, 60], maxZoom: 13 });
-      layers[0].openPopup();
+  function renderGuideAndSources() {
+    const guideHost = document.getElementById("satelliteGuideGrid");
+    if (guideHost) {
+      guideHost.innerHTML = (window.MOROWALI_META?.panduanSatelit || [])
+        .map(
+          (g) => `
+          <div class="guide-card">
+            <div class="guide-num">LANGKAH ${escapeHtml(g.langkah)}</div>
+            <h3>${escapeHtml(g.judul)}</h3>
+            <p>${escapeHtml(g.deskripsi)}</p>
+            <div class="guide-ind">${escapeHtml(g.indikator)}</div>
+          </div>`
+        )
+        .join("");
     }
-    document.getElementById("peta-denah")?.scrollIntoView({ behavior: "smooth", block: "start" });
+
+    const srcHost = document.getElementById("sourcesGrid");
+    if (srcHost) {
+      srcHost.innerHTML = (window.MOROWALI_META?.sumberResmi || [])
+        .map(
+          (s) => `
+          <a class="source-card" href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer">
+            <strong>${escapeHtml(s.nama)} &#8599;</strong>
+            <span>${escapeHtml(s.desc)}</span>
+            <code>${escapeHtml(s.url.replace("https://", ""))}</code>
+          </a>`
+        )
+        .join("");
+    }
   }
 
-  function fitAllFiltered() {
-    state.activeCompanyId = null;
-    if (!map) return;
-    const bounds = [];
-    for (const c of state.filtered) {
-      for (const iup of c.daftarIup || []) {
-        if (Array.isArray(iup.polygon)) bounds.push(...iup.polygon);
+  // ---- Charts ----
+  function renderCharts() {
+    const topHost = document.getElementById("topAreaChart");
+    const kecHost = document.getElementById("kecamatanChart");
+    if (topHost) {
+      const sorted = [...state.companies].sort((a, b) => (b.totalLuasHa || 0) - (a.totalLuasHa || 0)).slice(0, 10);
+      const maxVal = sorted[0]?.totalLuasHa || 1;
+      topHost.innerHTML = sorted
+        .map((c) => {
+          const barColor = c.kategoriHukum === "dicabut" ? "#64748b" : c.kategoriHukum === "evaluasi" ? "#d97706" : c.warna;
+          return `
+            <button type="button" class="bar-row" data-focus-company="${escapeHtml(c.id)}">
+              <span class="bar-label" title="${escapeHtml(c.nama)}">${escapeHtml(c.nama)}</span>
+              <span class="bar-track"><span class="bar-fill" style="width:${Math.max(3, (c.totalLuasHa / maxVal) * 100).toFixed(1)}%;background:${barColor}"></span></span>
+              <span class="bar-val">${formatHa(c.totalLuasHa)} ha</span>
+            </button>`;
+        })
+        .join("");
+    }
+
+    if (kecHost) {
+      const agg = new Map();
+      for (const c of state.companies) {
+        const key = c.kecamatan || "Lainnya";
+        const cur = agg.get(key) || { resmi: 0, eval: 0, dicabut: 0, total: 0, count: 0 };
+        cur.count += 1;
+        cur.total += Number(c.totalLuasHa) || 0;
+        if (c.kategoriHukum === "dicabut") cur.dicabut += Number(c.totalLuasHa) || 0;
+        else if (c.kategoriHukum === "evaluasi") cur.eval += Number(c.totalLuasHa) || 0;
+        else cur.resmi += Number(c.totalLuasHa) || 0;
+        agg.set(key, cur);
       }
+      const rows = [...agg.entries()].sort((a, b) => b[1].total - a[1].total);
+      const maxHa = rows[0]?.[1]?.total || 1;
+      kecHost.innerHTML = rows
+        .map(
+          ([name, info]) => `
+          <div class="kec-item">
+            <div class="kec-top">
+              <strong>${escapeHtml(name)}</strong>
+              <span class="kec-stats">${info.count} PT · ${formatHa(info.total)} ha</span>
+            </div>
+            <div class="bar-track" style="display:flex">
+              <div style="width:${((info.resmi / maxHa) * 100).toFixed(1)}%;background:#0284c7"></div>
+              <div style="width:${((info.eval / maxHa) * 100).toFixed(1)}%;background:#d97706"></div>
+              <div style="width:${((info.dicabut / maxHa) * 100).toFixed(1)}%;background:#64748b"></div>
+            </div>
+            <div style="display:flex;gap:10px;font-size:0.68rem;color:#666;margin-top:4px">
+              <span>Resmi: ${formatHa(info.resmi)} ha</span>
+              <span>Evaluasi: ${formatHa(info.eval)} ha</span>
+              <span>Dicabut: ${formatHa(info.dicabut)} ha</span>
+            </div>
+          </div>`
+        )
+        .join("");
     }
-    if (bounds.length) map.fitBounds(bounds, { padding: [28, 28], maxZoom: 12 });
-    renderMapLayers();
   }
 
-  // ---- Blueprint Polygon Normalizer ----
-  function projectPolygonToBox(poly, x, y, w, h, pad = 10) {
-    const lats = poly.map((p) => p[0]);
-    const lngs = poly.map((p) => p[1]);
-    const minLat = Math.min(...lats);
-    const maxLat = Math.max(...lats);
-    const minLng = Math.min(...lngs);
-    const maxLng = Math.max(...lngs);
-    const spanLat = Math.max(maxLat - minLat, 0.005);
-    const spanLng = Math.max(maxLng - minLng, 0.005);
-    const availW = w - pad * 2;
-    const availH = h - pad * 2;
-    const scale = Math.min(availW / spanLng, availH / spanLat);
-    const drawW = spanLng * scale;
-    const drawH = spanLat * scale;
-    const ox = x + (w - drawW) / 2;
-    const oy = y + (h - drawH) / 2;
-
-    return poly
-      .map(([lat, lng]) => {
-        const px = ox + (lng - minLng) * scale;
-        const py = oy + (maxLat - lat) * scale; // north up
-        return `${px.toFixed(1)},${py.toFixed(1)}`;
-      })
-      .join(" ");
-  }
-
+  // ---- Blueprint SVG Helpers ----
   function projectMultiPolygonsToBox(iupList, x, y, w, h, pad = 16) {
     const allPts = iupList.flatMap((i) => i.polygon || []);
     if (!allPts.length) return [];
@@ -417,397 +1296,119 @@
     const maxLng = Math.max(...lngs);
     const spanLat = Math.max(maxLat - minLat, 0.005);
     const spanLng = Math.max(maxLng - minLng, 0.005);
-    const availW = w - pad * 2;
-    const availH = h - pad * 2;
-    const scale = Math.min(availW / spanLng, availH / spanLat);
-    const drawW = spanLng * scale;
-    const drawH = spanLat * scale;
-    const ox = x + (w - drawW) / 2;
-    const oy = y + (h - drawH) / 2;
+    const scale = Math.min((w - pad * 2) / spanLng, (h - pad * 2) / spanLat);
+    const ox = x + (w - spanLng * scale) / 2;
+    const oy = y + (h - spanLat * scale) / 2;
 
     return iupList.map((iup) => {
-      const pts = (iup.polygon || []).map(([lat, lng]) => {
-        const px = ox + (lng - minLng) * scale;
-        const py = oy + (maxLat - lat) * scale;
-        return [px, py];
-      });
+      const pts = (iup.polygon || []).map(([lat, lng]) => [ox + (lng - minLng) * scale, oy + (maxLat - lat) * scale]);
       const cx = pts.reduce((s, p) => s + p[0], 0) / (pts.length || 1);
       const cy = pts.reduce((s, p) => s + p[1], 0) / (pts.length || 1);
       return { iup, pointsStr: pts.map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" "), cx, cy };
     });
   }
 
-  // ---- Collective Blueprint Denah SVG ----
   function buildCollectiveBlueprintSvg(companies) {
-    const cols = 4;
-    const cardW = 285;
-    const cardH = 228;
-    const gap = 18;
-    const padX = 28;
-    const headerH = 92;
-    const footerH = 44;
+    const cols = 4, cardW = 285, cardH = 228, gap = 18, padX = 28, headerH = 92, footerH = 44;
     const rows = Math.max(1, Math.ceil(companies.length / cols));
     const totalW = padX * 2 + cols * cardW + (cols - 1) * gap;
     const totalH = headerH + rows * cardH + (rows - 1) * gap + footerH + 20;
 
     const cardsSvg = companies
       .map((c, idx) => {
-        const col = idx % cols;
-        const row = Math.floor(idx / cols);
-        const cx = padX + col * (cardW + gap);
-        const cy = headerH + row * (cardH + gap);
-
-        const polyBoxX = cx + 12;
-        const polyBoxY = cy + 46;
-        const polyBoxW = cardW - 24;
-        const polyBoxH = 88;
-
-        const projected = projectMultiPolygonsToBox(c.daftarIup || [], polyBoxX, polyBoxY + 14, polyBoxW, polyBoxH - 16, 8);
+        const cx = padX + (idx % cols) * (cardW + gap);
+        const cy = headerH + Math.floor(idx / cols) * (cardH + gap);
+        const accent = c.kategoriHukum === "dicabut" ? "#64748b" : c.kategoriHukum === "evaluasi" ? "#f59e0b" : c.warna;
+        const statusShort = c.kategoriHukum === "dicabut" ? "DICABUT" : c.kategoriHukum === "evaluasi" ? "EVALUASI" : "RESMI";
+        const projected = projectMultiPolygonsToBox(c.daftarIup || [], cx + 12, cy + 60, cardW - 24, 72, 8);
         const polysMarkup = projected
-          .map(
-            (p) => `
-            <polygon points="${p.pointsStr}" fill="${escapeHtml(c.warna)}" fill-opacity="0.38" stroke="#e0f2fe" stroke-width="1.6" stroke-linejoin="round" />
-            <circle cx="${p.cx.toFixed(1)}" cy="${p.cy.toFixed(1)}" r="2.8" fill="#fef08a" />`
-          )
+          .map((p) => `<polygon points="${p.pointsStr}" fill="${accent}" fill-opacity="0.38" stroke="#e0f2fe" stroke-width="1.6" ${c.kategoriHukum === "dicabut" ? 'stroke-dasharray="4 3"' : ""} />`)
           .join("");
-
         const primarySk = c.daftarIup?.[0]?.nomorSk || "-";
-        const ownersText = (c.pemilik || [])
-          .slice(0, 2)
-          .map((p) => `${p.nama}${p.porsi != null ? ` (${nf.format(p.porsi)}%)` : ""}`)
-          .join(" · ");
-        const ownerLines = wrapSvgText(ownersText, 40).slice(0, 2);
+        const ownersText = (c.pemilik || []).slice(0, 2).map((p) => p.nama).join(" · ");
+        const ownerLines = wrapSvgText(ownersText, 38).slice(0, 2);
 
         return `
-        <g class="bp-card-hit" data-bp-company="${escapeHtml(c.id)}">
-          <rect class="bp-card-bg" x="${cx}" y="${cy}" width="${cardW}" height="${cardH}" rx="8" fill="rgba(12, 42, 62, 0.78)" stroke="rgba(125, 211, 252, 0.36)" stroke-width="1.2" />
-          <rect x="${cx}" y="${cy}" width="6" height="${cardH}" rx="3" fill="${escapeHtml(c.warna)}" />
-          <text x="${cx + 14}" y="${cy + 20}" fill="#f0f9ff" font-family="Plus Jakarta Sans, sans-serif" font-size="12" font-weight="700">${escapeHtml(truncate(c.nama, 30))}</text>
-          <text x="${cx + 14}" y="${cy + 35}" fill="#7dd3fc" font-family="JetBrains Mono, monospace" font-size="9.2">${escapeHtml(c.kecamatan)} · ${formatHa(c.totalLuasHa)} ha</text>
-          <rect x="${polyBoxX}" y="${polyBoxY}" width="${polyBoxW}" height="${polyBoxH}" rx="5" fill="#071722" stroke="rgba(125,211,252,0.22)" stroke-dasharray="3 3" />
-          <text x="${polyBoxX + 6}" y="${polyBoxY + 12}" fill="rgba(125,211,252,0.65)" font-family="JetBrains Mono, monospace" font-size="7.5">U ↑ · SKETSA IUP (${(c.daftarIup || []).length} BLOK)</text>
+        <g class="bp-card-hit" data-open-detail="${escapeHtml(c.id)}">
+          <rect class="bp-card-bg" x="${cx}" y="${cy}" width="${cardW}" height="${cardH}" rx="8" fill="rgba(12, 42, 62, 0.8)" stroke="rgba(125,211,252,0.36)" stroke-width="1.2" />
+          <rect x="${cx}" y="${cy}" width="6" height="${cardH}" rx="3" fill="${accent}" />
+          <text x="${cx + 14}" y="${cy + 20}" fill="#f0f9ff" font-family="Plus Jakarta Sans, sans-serif" font-size="11.5" font-weight="700">${escapeHtml(truncate(c.nama, 26))}</text>
+          <text x="${cx + cardW - 12}" y="${cy + 20}" text-anchor="end" fill="${accent}" font-family="JetBrains Mono, monospace" font-size="8.5" font-weight="700">${statusShort}</text>
+          <text x="${cx + 14}" y="${cy + 35}" fill="#7dd3fc" font-family="JetBrains Mono, monospace" font-size="9">${escapeHtml(c.kecamatan)} · ${formatHa(c.totalLuasHa)} ha</text>
+          <rect x="${cx + 12}" y="${cy + 46}" width="${cardW - 24}" height="88" rx="5" fill="#071722" stroke="rgba(125,211,252,0.22)" stroke-dasharray="3 3" />
           ${polysMarkup}
-          <text x="${cx + 14}" y="${cy + 150}" fill="#93c5fd" font-family="JetBrains Mono, monospace" font-size="8.6">SK: ${escapeHtml(truncate(primarySk, 36))}</text>
+          <text x="${cx + 14}" y="${cy + 150}" fill="#93c5fd" font-family="JetBrains Mono, monospace" font-size="8.2">SK: ${escapeHtml(truncate(primarySk, 36))}</text>
           <line x1="${cx + 14}" y1="${cy + 158}" x2="${cx + cardW - 14}" y2="${cy + 158}" stroke="rgba(125,211,252,0.22)" />
-          <text x="${cx + 14}" y="${cy + 172}" fill="#fde68a" font-family="Plus Jakarta Sans, sans-serif" font-size="8.6" font-weight="700">PEMILIK / PEMEGANG SAHAM:</text>
-          ${ownerLines
-            .map(
-              (line, li) =>
-                `<text x="${cx + 14}" y="${cy + 186 + li * 13}" fill="#e2e8f0" font-family="Plus Jakarta Sans, sans-serif" font-size="9">${escapeHtml(line)}</text>`
-            )
-            .join("")}
-          <text x="${cx + cardW - 14}" y="${cy + cardH - 10}" text-anchor="end" fill="#5eead4" font-family="JetBrains Mono, monospace" font-size="7.8">Klik → Denah Detail</text>
+          <text x="${cx + 14}" y="${cy + 172}" fill="#fde68a" font-family="Plus Jakarta Sans, sans-serif" font-size="8.4" font-weight="700">PEMILIK / STATUS:</text>
+          ${ownerLines.map((l, li) => `<text x="${cx + 14}" y="${cy + 186 + li * 13}" fill="#e2e8f0" font-family="Plus Jakarta Sans, sans-serif" font-size="8.8">${escapeHtml(l)}</text>`).join("")}
         </g>`;
       })
       .join("");
 
-    const totalHa = companies.reduce((s, c) => s + (Number(c.totalLuasHa) || 0), 0);
-
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalW} ${totalH}" width="${totalW}" height="${totalH}" role="img" aria-label="Denah gambar sketsa IUP perusahaan nikel Kabupaten Morowali">
-      <defs>
-        <pattern id="bpGridPattern" width="28" height="28" patternUnits="userSpaceOnUse">
-          <path d="M 28 0 L 0 0 0 28" fill="none" stroke="rgba(125, 211, 252, 0.1)" stroke-width="0.7" />
-        </pattern>
-      </defs>
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalW} ${totalH}" width="${totalW}" height="${totalH}">
       <rect width="${totalW}" height="${totalH}" fill="#0a1c28" />
-      <rect width="${totalW}" height="${totalH}" fill="url(#bpGridPattern)" />
-      <rect x="12" y="12" width="${totalW - 24}" height="${totalH - 24}" rx="10" fill="none" stroke="rgba(125,211,252,0.4)" stroke-width="1.4" />
-      <text x="${padX}" y="42" fill="#f0f9ff" font-family="Plus Jakarta Sans, sans-serif" font-size="20" font-weight="800">DENAH GAMBAR SKETSA IUP NIKEL — KABUPATEN MOROWALI</text>
-      <text x="${padX}" y="63" fill="#7dd3fc" font-family="JetBrains Mono, monospace" font-size="11">SULAWESI TENGAH · ${companies.length} PERUSAHAAN · TOTAL ${formatHa(totalHa)} HA · PEMILIK &amp; SK IUP TERINTEGRASI</text>
-      <g transform="translate(${totalW - 88}, 30)">
-        <circle cx="24" cy="24" r="21" fill="rgba(12,42,62,0.9)" stroke="#7dd3fc" stroke-width="1.2" />
-        <polygon points="24,8 30,27 24,22 18,27" fill="#5eead4" />
-        <text x="24" y="40" text-anchor="middle" fill="#e0f2fe" font-family="JetBrains Mono, monospace" font-size="8.5" font-weight="700">U</text>
-      </g>
+      <text x="${padX}" y="42" fill="#f0f9ff" font-family="Plus Jakarta Sans, sans-serif" font-size="20" font-weight="800">DENAH SKETSA IUP NIKEL — RESMI, EVALUASI &amp; DICABUT</text>
+      <text x="${padX}" y="63" fill="#7dd3fc" font-family="JetBrains Mono, monospace" font-size="11">KABUPATEN MOROWALI &amp; PERBATASAN · ${companies.length} PERUSAHAAN · ADAPTASI MOMI ESDM</text>
       <line x1="${padX}" y1="76" x2="${totalW - padX}" y2="76" stroke="rgba(125,211,252,0.35)" />
-      ${companies.length ? cardsSvg : `<text x="${totalW / 2}" y="${headerH + 80}" text-anchor="middle" fill="#93c5fd" font-family="Plus Jakarta Sans, sans-serif" font-size="14">Tidak ada perusahaan sesuai filter aktif.</text>`}
-      <line x1="${padX}" y1="${totalH - footerH}" x2="${totalW - padX}" y2="${totalH - footerH}" stroke="rgba(125,211,252,0.28)" />
-      <text x="${padX}" y="${totalH - 22}" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="9">Catatan: Bentuk poligon merupakan sketsa ilustratif berbasis koordinat desa &amp; luas hektare publik (bukan batas kadastral resmi MOMI ESDM).</text>
-      <text x="${totalW - padX}" y="${totalH - 22}" text-anchor="end" fill="#5eead4" font-family="JetBrains Mono, monospace" font-size="9">WebNikel Morowali · Rujukan Publik ESDM/MODI</text>
+      ${cardsSvg}
+      <text x="${padX}" y="${totalH - 20}" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="9">Catatan: Poligon bersifat sketsa ilustratif — verifikasi batas kadastral resmi di momi.minerba.esdm.go.id</text>
+    </svg>`;
+  }
+
+  function buildCompanyBlueprintSvg(c) {
+    const W = 900, H = 410;
+    const accent = c.kategoriHukum === "dicabut" ? "#64748b" : c.kategoriHukum === "evaluasi" ? "#f59e0b" : c.warna;
+    const projected = projectMultiPolygonsToBox(c.daftarIup || [], 28, 80, 495, 275, 34);
+    const polysSvg = projected
+      .map(
+        (p, idx) => `
+      <polygon points="${p.pointsStr}" fill="${accent}" fill-opacity="0.4" stroke="#f0f9ff" stroke-width="2.4" ${c.kategoriHukum === "dicabut" ? 'stroke-dasharray="6 4"' : ""} />
+      <circle cx="${p.cx.toFixed(1)}" cy="${p.cy.toFixed(1)}" r="4" fill="#fde047" />
+      <text x="${p.cx.toFixed(1)}" y="${(p.cy + 18).toFixed(1)}" text-anchor="middle" fill="#f0f9ff" font-family="JetBrains Mono, monospace" font-size="8.6" font-weight="700">BLOK ${idx + 1} · ${formatHa(p.iup.luasHa)} ha</text>`
+      )
+      .join("");
+    const primarySk = c.daftarIup?.[0]?.nomorSk || "-";
+    const ownerItems = (c.pemilik || [])
+      .slice(0, 4)
+      .map(
+        (p, i) => `
+      <text x="560" y="${214 + i * 34}" fill="#f8fafc" font-family="Plus Jakarta Sans, sans-serif" font-size="10.2" font-weight="700">${escapeHtml(truncate(p.nama, 36))}</text>
+      <text x="560" y="${227 + i * 34}" fill="#94a3b8" font-family="Plus Jakarta Sans, sans-serif" font-size="8.5">${escapeHtml(truncate(p.peran || "-", 44))}</text>`
+      )
+      .join("");
+
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">
+      <rect width="${W}" height="${H}" fill="#091a26" />
+      <rect x="28" y="22" width="6" height="42" rx="3" fill="${accent}" />
+      <text x="44" y="40" fill="#f0f9ff" font-family="Plus Jakarta Sans, sans-serif" font-size="18" font-weight="800">${escapeHtml(truncate(c.nama, 50))}</text>
+      <text x="44" y="59" fill="#7dd3fc" font-family="JetBrains Mono, monospace" font-size="10">${escapeHtml(badgeMeta(c).label.toUpperCase())} · ${escapeHtml(c.kecamatan)} · ${formatHa(c.totalLuasHa)} HA</text>
+      <rect x="28" y="80" width="495" height="275" rx="6" fill="#06141e" stroke="rgba(125,211,252,0.4)" />
+      ${polysSvg}
+      <rect x="546" y="80" width="326" height="275" rx="6" fill="rgba(12,42,62,0.82)" stroke="rgba(125,211,252,0.35)" />
+      <text x="560" y="104" fill="#5eead4" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="700">INFORMASI IZIN</text>
+      <text x="560" y="124" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="8.8">SK: ${escapeHtml(truncate(primarySk, 38))}</text>
+      <text x="560" y="142" fill="#cbd5e1" font-family="Plus Jakarta Sans, sans-serif" font-size="9">Tahap: ${escapeHtml(truncate(c.statusOperasi, 44))}</text>
+      <text x="560" y="160" fill="#cbd5e1" font-family="Plus Jakarta Sans, sans-serif" font-size="9">Total Luas: ${formatHa(c.totalLuasHa)} ha</text>
+      <line x1="560" y1="176" x2="858" y2="176" stroke="rgba(125,211,252,0.28)" />
+      <text x="560" y="194" fill="#fde68a" font-family="JetBrains Mono, monospace" font-size="9.2" font-weight="700">PEMILIK / PEMEGANG SAHAM</text>
+      ${ownerItems}
+      <text x="28" y="${H - 22}" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="8.4">Sketsa ilustratif berbasis koordinat desa &amp; luas publik · WebNikel Morowali</text>
     </svg>`;
   }
 
   function renderCollectiveBlueprint() {
     const host = document.getElementById("collectiveBlueprintHost");
-    if (!host) return;
-    host.innerHTML = buildCollectiveBlueprintSvg(state.filtered);
-  }
-
-  // ---- Individual Company Blueprint Sheet SVG ----
-  function buildCompanyBlueprintSvg(c) {
-    const W = 900;
-    const H = 430;
-    const mapX = 28;
-    const mapY = 82;
-    const mapW = 500;
-    const mapH = 290;
-
-    const projected = projectMultiPolygonsToBox(c.daftarIup || [], mapX, mapY, mapW, mapH, 34);
-    const polysSvg = projected
-      .map(
-        (p, idx) => `
-      <polygon points="${p.pointsStr}" fill="${escapeHtml(c.warna)}" fill-opacity="0.4" stroke="#f0f9ff" stroke-width="2.4" stroke-linejoin="round" />
-      <circle cx="${p.cx.toFixed(1)}" cy="${p.cy.toFixed(1)}" r="4.5" fill="#fde047" stroke="#0b1c29" stroke-width="1.2" />
-      <rect x="${(p.cx - 58).toFixed(1)}" y="${(p.cy + 8).toFixed(1)}" width="116" height="28" rx="4" fill="rgba(7,23,34,0.88)" stroke="rgba(125,211,252,0.5)" stroke-width="0.9" />
-      <text x="${p.cx.toFixed(1)}" y="${(p.cy + 20).toFixed(1)}" text-anchor="middle" fill="#f0f9ff" font-family="JetBrains Mono, monospace" font-size="8.5" font-weight="700">BLOK ${idx + 1} · ${formatHa(p.iup.luasHa)} ha</text>
-      <text x="${p.cx.toFixed(1)}" y="${(p.cy + 31).toFixed(1)}" text-anchor="middle" fill="#7dd3fc" font-family="JetBrains Mono, monospace" font-size="7.3">${escapeHtml(truncate(p.iup.blok, 20))}</text>`
-      )
-      .join("");
-
-    // Owner panel on right side inside blueprint
-    const panelX = 550;
-    const panelY = 82;
-    const panelW = 322;
-    const owners = c.pemilik || [];
-    const ownerItems = owners
-      .slice(0, 5)
-      .map((p, idx) => {
-        const oy = panelY + 138 + idx * 42;
-        const barW = p.porsi != null ? Math.max(8, Math.round((p.porsi / 100) * (panelW - 30))) : 0;
-        return `
-        <text x="${panelX + 14}" y="${oy}" fill="#f8fafc" font-family="Plus Jakarta Sans, sans-serif" font-size="10.5" font-weight="700">${escapeHtml(truncate(p.nama, 36))}</text>
-        ${p.porsi != null ? `<text x="${panelX + panelW - 14}" y="${oy}" text-anchor="end" fill="#5eead4" font-family="JetBrains Mono, monospace" font-size="10" font-weight="700">${nf.format(p.porsi)}%</text>` : ""}
-        <text x="${panelX + 14}" y="${oy + 13}" fill="#94a3b8" font-family="Plus Jakarta Sans, sans-serif" font-size="8.6">${escapeHtml(truncate(p.peran || "-", 48))}</text>
-        <rect x="${panelX + 14}" y="${oy + 18}" width="${panelW - 28}" height="5" rx="2.5" fill="rgba(125,211,252,0.16)" />
-        ${barW ? `<rect x="${panelX + 14}" y="${oy + 18}" width="${barW}" height="5" rx="2.5" fill="${escapeHtml(c.warna)}" />` : ""}`;
-      })
-      .join("");
-
-    const centerLat = (c.center?.[0] ?? -2.85).toFixed(4);
-    const centerLng = (c.center?.[1] ?? 122.12).toFixed(4);
-    const primarySk = c.daftarIup?.[0]?.nomorSk || "-";
-
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Sketsa denah IUP ${escapeHtml(c.nama)}">
-      <defs>
-        <pattern id="indBpGrid" width="24" height="24" patternUnits="userSpaceOnUse">
-          <path d="M 24 0 L 0 0 0 24" fill="none" stroke="rgba(125,211,252,0.12)" stroke-width="0.7" />
-        </pattern>
-      </defs>
-      <rect width="${W}" height="${H}" fill="#091a26" />
-      <rect width="${W}" height="${H}" fill="url(#indBpGrid)" />
-      <rect x="12" y="12" width="${W - 24}" height="${H - 24}" rx="8" fill="none" stroke="rgba(125,211,252,0.45)" stroke-width="1.5" />
-
-      <!-- Title Block -->
-      <rect x="28" y="24" width="6" height="42" rx="3" fill="${escapeHtml(c.warna)}" />
-      <text x="44" y="42" fill="#f0f9ff" font-family="Plus Jakarta Sans, sans-serif" font-size="18" font-weight="800">${escapeHtml(truncate(c.nama, 52))}</text>
-      <text x="44" y="61" fill="#7dd3fc" font-family="JetBrains Mono, monospace" font-size="10.2">SKETSA DENAH IUP · ${escapeHtml(c.kecamatan)} · KAB. MOROWALI, SULTENG · ${formatHa(c.totalLuasHa)} HA</text>
-      <g transform="translate(${W - 82}, 22)">
-        <circle cx="22" cy="22" r="20" fill="rgba(12,42,62,0.9)" stroke="#7dd3fc" stroke-width="1.2" />
-        <polygon points="22,7 27,25 22,20 17,25" fill="#5eead4" />
-        <text x="22" y="37" text-anchor="middle" fill="#e0f2fe" font-family="JetBrains Mono, monospace" font-size="8" font-weight="700">U</text>
-      </g>
-
-      <!-- Map Frame -->
-      <rect x="${mapX}" y="${mapY}" width="${mapW}" height="${mapH}" rx="6" fill="#06141e" stroke="rgba(125,211,252,0.4)" stroke-width="1.2" />
-      <text x="${mapX + 12}" y="${mapY + 20}" fill="#93c5fd" font-family="JetBrains Mono, monospace" font-size="8.6">REF. KOORDINAT: ${centerLat}° LS, ${centerLng}° BT</text>
-      <text x="${mapX + mapW - 12}" y="${mapY + 20}" text-anchor="end" fill="#fde68a" font-family="JetBrains Mono, monospace" font-size="8">SKETSA PROPORSI LUAS HA</text>
-      ${polysSvg}
-      <!-- Scale bar -->
-      <g transform="translate(${mapX + 14}, ${mapY + mapH - 22})">
-        <line x1="0" y1="6" x2="72" y2="6" stroke="#7dd3fc" stroke-width="2" />
-        <line x1="0" y1="2" x2="0" y2="10" stroke="#7dd3fc" stroke-width="2" />
-        <line x1="72" y1="2" x2="72" y2="10" stroke="#7dd3fc" stroke-width="2" />
-        <text x="80" y="9" fill="#93c5fd" font-family="JetBrains Mono, monospace" font-size="8">Indikatif (non-kadastral)</text>
-      </g>
-
-      <!-- Metadata & Owner Panel -->
-      <rect x="${panelX}" y="${panelY}" width="${panelW}" height="290" rx="6" fill="rgba(12,42,62,0.82)" stroke="rgba(125,211,252,0.35)" stroke-width="1.2" />
-      <text x="${panelX + 14}" y="${panelY + 22}" fill="#5eead4" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="700">INFORMASI IZIN &amp; KONSESI</text>
-      <text x="${panelX + 14}" y="${panelY + 40}" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="9">SK: ${escapeHtml(truncate(primarySk, 36))}</text>
-      <text x="${panelX + 14}" y="${panelY + 56}" fill="#cbd5e1" font-family="Plus Jakarta Sans, sans-serif" font-size="9.2">Tahap: ${escapeHtml(c.statusOperasi)}</text>
-      <text x="${panelX + 14}" y="${panelY + 72}" fill="#cbd5e1" font-family="Plus Jakarta Sans, sans-serif" font-size="9.2">Total Luas: ${formatHa(c.totalLuasHa)} ha (${(c.daftarIup || []).length} blok)</text>
-      <text x="${panelX + 14}" y="${panelY + 88}" fill="#cbd5e1" font-family="Plus Jakarta Sans, sans-serif" font-size="9.2">Komoditas: ${escapeHtml(c.komoditas)}</text>
-      <line x1="${panelX + 14}" y1="${panelY + 102}" x2="${panelX + panelW - 14}" y2="${panelY + 102}" stroke="rgba(125,211,252,0.28)" />
-      <text x="${panelX + 14}" y="${panelY + 119}" fill="#fde68a" font-family="JetBrains Mono, monospace" font-size="9.3" font-weight="700">PEMILIK / PEMEGANG SAHAM</text>
-      ${ownerItems}
-
-      <!-- Footer -->
-      <line x1="28" y1="${H - 42}" x2="${W - 28}" y2="${H - 42}" stroke="rgba(125,211,252,0.25)" />
-      <text x="28" y="${H - 23}" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="8.6">Sumber rujukan: ${escapeHtml(truncate((c.sumber || []).join(" · "), 78))}</text>
-      <text x="${W - 28}" y="${H - 23}" text-anchor="end" fill="#5eead4" font-family="JetBrains Mono, monospace" font-size="8.6">WebNikel Morowali</text>
-    </svg>`;
-  }
-
-  // ---- Analytics Charts ----
-  function renderCharts() {
-    const topHost = document.getElementById("topAreaChart");
-    const kecHost = document.getElementById("kecamatanChart");
-    if (topHost) {
-      const sorted = [...state.filtered].sort((a, b) => (b.totalLuasHa || 0) - (a.totalLuasHa || 0)).slice(0, 8);
-      const maxVal = sorted[0]?.totalLuasHa || 1;
-      topHost.innerHTML = sorted.length
-        ? sorted
-            .map(
-              (c) => `
-          <button type="button" class="bar-row" data-focus-id="${escapeHtml(c.id)}">
-            <span class="bar-label" title="${escapeHtml(c.nama)}">${escapeHtml(c.nama)}</span>
-            <span class="bar-track"><span class="bar-fill" style="width:${Math.max(3, (c.totalLuasHa / maxVal) * 100).toFixed(1)}%;background:${escapeHtml(c.warna)}"></span></span>
-            <span class="bar-val">${formatHa(c.totalLuasHa)} ha</span>
-          </button>`
-            )
-            .join("")
-        : `<p class="muted small-text">Tidak ada data untuk ditampilkan.</p>`;
-    }
-
-    if (kecHost) {
-      const agg = new Map();
-      for (const c of state.filtered) {
-        const key = c.kecamatan || "Lainnya";
-        const cur = agg.get(key) || { count: 0, ha: 0 };
-        cur.count += 1;
-        cur.ha += Number(c.totalLuasHa) || 0;
-        agg.set(key, cur);
-      }
-      const rows = [...agg.entries()].sort((a, b) => b[1].ha - a[1].ha);
-      const totalHa = rows.reduce((s, r) => s + r[1].ha, 0) || 1;
-
-      kecHost.innerHTML = rows.length
-        ? rows
-            .map(
-              ([name, info]) => `
-          <div class="kec-item">
-            <div class="kec-top">
-              <span class="kec-name">${escapeHtml(name)}</span>
-              <span class="kec-stats">${info.count} PT · ${formatHa(info.ha)} ha (${nf.format((info.ha / totalHa) * 100)}%)</span>
-            </div>
-            <div class="bar-track">
-              <div class="bar-fill" style="width:${Math.max(4, (info.ha / totalHa) * 100).toFixed(1)}%;background:#0F766E"></div>
-            </div>
-          </div>`
-            )
-            .join("")
-        : `<p class="muted small-text">Tidak ada data kecamatan.</p>`;
-    }
-  }
-
-  // ---- Directory Table & Cards ----
-  function renderDirectory() {
-    const tbody = document.getElementById("companyTableBody");
-    const cardsHost = document.getElementById("cardsViewWrap");
-    const empty = document.getElementById("emptyState");
-
-    const hasItems = state.filtered.length > 0;
-    empty.classList.toggle("hidden", hasItems);
-
-    tbody.innerHTML = state.filtered
-      .map((c) => {
-        const iupsHtml = (c.daftarIup || [])
-          .map(
-            (i) => `
-          <div class="iup-mini">
-            <code>${escapeHtml(i.nomorSk)}</code>
-            <div>${escapeHtml(i.blok)} · ${formatHa(i.luasHa)} ha</div>
-          </div>`
-          )
-          .join("");
-
-        const ownersHtml = (c.pemilik || [])
-          .slice(0, 3)
-          .map(
-            (p) =>
-              `<li><strong>${escapeHtml(p.nama)}</strong>${p.porsi != null ? ` (${nf.format(p.porsi)}%)` : ""}</li>`
-          )
-          .join("");
-        const extraOwners = (c.pemilik || []).length > 3 ? `<div class="co-sub">+${c.pemilik.length - 3} lainnya</div>` : "";
-
-        return `
-        <tr>
-          <td>
-            <div class="co-cell">
-              <span class="co-dot" style="background:${escapeHtml(c.warna)}"></span>
-              <div>
-                <div class="co-name">${escapeHtml(c.nama)}</div>
-                <div class="co-sub">${escapeHtml(c.subJudul || c.komoditas)}</div>
-                <div style="margin-top:5px">
-                  <span class="badge ${badgeClass(c.statusTag)}">${escapeHtml(badgeLabel(c.statusTag))}</span>
-                </div>
-              </div>
-            </div>
-          </td>
-          <td>
-            <strong>${escapeHtml(c.kecamatan)}</strong>
-            <div class="co-sub">${escapeHtml(c.lokasiLengkap)}</div>
-          </td>
-          <td><div class="iup-pill-list">${iupsHtml}</div></td>
-          <td class="num-col"><strong>${formatHa(c.totalLuasHa)}</strong></td>
-          <td>
-            <div class="owner-list-cell">
-              <span class="badge ${c.kepemilikanPublik ? "badge-teal" : "badge-slate"}">${escapeHtml(c.labelKepemilikan || (c.kepemilikanPublik ? "Publik" : "Tertutup"))}</span>
-              <ul>${ownersHtml}</ul>
-              ${extraOwners}
-            </div>
-          </td>
-          <td>
-            <div class="action-stack">
-              <button class="btn btn-sm btn-primary" type="button" data-open-detail="${escapeHtml(c.id)}">Denah IUP</button>
-              <button class="btn btn-sm btn-ghost" type="button" data-focus-id="${escapeHtml(c.id)}">Lihat Peta</button>
-            </div>
-          </td>
-        </tr>`;
-      })
-      .join("");
-
-    cardsHost.innerHTML = state.filtered
-      .map((c) => {
-        const primarySk = c.daftarIup?.[0]?.nomorSk || "-";
-        const ownersSummary = (c.pemilik || [])
-          .slice(0, 2)
-          .map((p) => `${p.nama}${p.porsi != null ? ` (${nf.format(p.porsi)}%)` : ""}`)
-          .join("; ");
-        return `
-        <article class="co-card">
-          <div class="co-card-top">
-            <div>
-              <span class="badge ${badgeClass(c.statusTag)}">${escapeHtml(badgeLabel(c.statusTag))}</span>
-              <h3 class="co-card-title" style="margin-top:6px">${escapeHtml(c.nama)}</h3>
-              <div class="co-sub">${escapeHtml(c.kecamatan)}</div>
-            </div>
-            <div class="co-card-area">${formatHa(c.totalLuasHa)} ha</div>
-          </div>
-          <div class="iup-mini">
-            <code>${escapeHtml(primarySk)}</code>
-            <div>${(c.daftarIup || []).length} blok IUP · ${escapeHtml(c.komoditas)}</div>
-          </div>
-          <div class="small-text">
-            <strong>Pemilik:</strong> ${escapeHtml(ownersSummary)}
-          </div>
-          <div class="co-card-footer">
-            <button class="btn btn-sm btn-primary" type="button" data-open-detail="${escapeHtml(c.id)}">Sketsa Denah</button>
-            <button class="btn btn-sm btn-ghost" type="button" data-focus-id="${escapeHtml(c.id)}">Peta</button>
-            <a class="btn btn-sm btn-ghost" href="https://modi.esdm.go.id" target="_blank" rel="noopener">Cek MODI ↗</a>
-          </div>
-        </article>`;
-      })
-      .join("");
-  }
-
-  // ---- Sources Section ----
-  function renderSources() {
-    const host = document.getElementById("sourcesGrid");
-    if (!host) return;
-    host.innerHTML = (window.MOROWALI_META?.sumberResmi || [])
-      .map(
-        (s) => `
-      <a class="source-card" href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer">
-        <strong>${escapeHtml(s.nama)} ↗</strong>
-        <span>${escapeHtml(s.desc)}</span>
-        <code>${escapeHtml(s.url.replace("https://", ""))}</code>
-      </a>`
-      )
-      .join("");
+    if (host) host.innerHTML = buildCollectiveBlueprintSvg(state.companies);
   }
 
   // ---- Detail Modal ----
   function openDetailModal(id) {
     const c = state.companies.find((x) => x.id === id);
     if (!c) return;
-
-    const modal = document.getElementById("detailModal");
+    const bm = badgeMeta(c);
     const badge = document.getElementById("detailModalBadge");
-    badge.className = `badge ${badgeClass(c.statusTag)}`;
-    const baseLabel = badgeLabel(c.statusTag);
-    const cncExtra = c.statusCnc && !c.statusCnc.toLowerCase().includes(baseLabel.toLowerCase()) ? ` · ${c.statusCnc}` : "";
-    badge.textContent = `${baseLabel}${cncExtra}`;
+    badge.className = `badge ${bm.cls}`;
+    badge.textContent = `${bm.label} · ${c.statusCnc || c.statusOperasi}`;
     document.getElementById("detailModalTitle").textContent = c.nama;
     document.getElementById("detailModalSub").textContent = `${c.lokasiLengkap} · Kantor: ${c.kantorPusat || "-"}`;
 
@@ -816,15 +1417,14 @@
       .map(
         (i, idx) => `
       <div class="iup-detail-card">
-        <div style="display:flex;justify-content:space-between;gap:8px;align-items:center">
+        <div style="display:flex;justify-content:space-between;gap:8px">
           <strong>Blok ${idx + 1}: ${escapeHtml(i.blok)}</strong>
-          <span class="badge badge-slate">${formatHa(i.luasHa)} ha</span>
+          <span class="badge ${bm.cls}">${formatHa(i.luasHa)} ha</span>
         </div>
-        <div class="sk-line">SK: ${escapeHtml(i.nomorSk)}</div>
-        <div><strong>Kode/Ref:</strong> ${escapeHtml(i.kodeWiup || "-")}</div>
+        <div class="sk-line">${escapeHtml(i.nomorSk)}</div>
+        <div><strong>Kode / Ref:</strong> ${escapeHtml(i.kodeWiup || "-")}</div>
         <div><strong>Penerbit:</strong> ${escapeHtml(i.penerbit || "-")}</div>
         <div><strong>Masa Berlaku:</strong> ${escapeHtml(i.masaBerlaku || "-")}</div>
-        <div><strong>Letak IUP:</strong> ${escapeHtml(i.letak || "-")}</div>
         <div><strong>Kawasan:</strong> ${escapeHtml(i.kawasan || "-")}</div>
       </div>`
       )
@@ -838,291 +1438,371 @@
           <span>${escapeHtml(p.nama)}</span>
           <span class="mono-val">${p.porsi != null ? `${nf.format(p.porsi)}%` : "—"}</span>
         </div>
-        <div class="muted small-text">${escapeHtml(p.peran || "-")}</div>
-        ${
-          p.porsi != null
-            ? `<div class="owner-bar"><div class="owner-bar-fill" style="width:${Math.min(100, p.porsi)}%;background:${escapeHtml(c.warna)}"></div></div>`
-            : ""
-        }
+        <div class="muted" style="font-size:0.72rem">${escapeHtml(p.peran || "-")}</div>
+        ${p.porsi != null ? `<div class="owner-bar"><div class="owner-bar-fill" style="width:${Math.min(100, p.porsi)}%;background:${escapeHtml(c.warna)}"></div></div>` : ""}
       </div>`
       )
       .join("");
 
     document.getElementById("detailModalBody").innerHTML = `
-      <div class="blueprint-sheet-box" id="detailBlueprintBox">${svgMarkup}</div>
+      <div class="blueprint-sheet-box">${svgMarkup}</div>
       <div class="detail-actions">
-        <button class="btn btn-secondary btn-sm" type="button" id="btnDownloadSingleSvg">Unduh Denah Gambar (SVG)</button>
-        <button class="btn btn-primary btn-sm" type="button" id="btnDetailFocusMap">Fokus di Peta GIS</button>
-        <a class="btn btn-ghost btn-sm" href="https://modi.esdm.go.id" target="_blank" rel="noopener">Verifikasi di MODI ESDM ↗</a>
-        <a class="btn btn-ghost btn-sm" href="https://ahu.go.id" target="_blank" rel="noopener">Cek Akta di AHU ↗</a>
+        <button class="btn-esdm-primary btn-xs" type="button" id="btnDlSvg">Unduh Denah (SVG)</button>
+        <button class="btn-esdm-outline btn-xs" type="button" id="btnDetailFocus">Fokus di Peta GIS</button>
+        <button class="btn-esdm-danger btn-xs" type="button" data-jump-sat="${c.center[0]},${c.center[1]},13">Cek di Citra Satelit</button>
+        <a class="btn-esdm-outline btn-xs" href="https://modi.esdm.go.id" target="_blank" rel="noopener">Verifikasi MODI &#8599;</a>
       </div>
       <div class="detail-grid">
-        <div class="detail-box">
-          <h4>Daftar IUP &amp; Letak (${(c.daftarIup || []).length} Blok)</h4>
-          <div class="detail-list">${iupsHtml}</div>
-        </div>
+        <div class="detail-box"><h4>Daftar SK IUP</h4><div class="detail-list">${iupsHtml}</div></div>
         <div class="detail-box">
           <h4>Pemilik / Pemegang Saham</h4>
-          <div style="margin-bottom:8px">
-            <span class="badge ${c.kepemilikanPublik ? "badge-teal" : "badge-slate"}">${escapeHtml(c.labelKepemilikan || "")}</span>
-          </div>
           <div class="detail-list">${ownersHtml}</div>
-          ${c.catatanManajemen ? `<p class="small-text muted" style="margin:10px 0 0">${escapeHtml(c.catatanManajemen)}</p>` : ""}
+          ${c.catatanManajemen ? `<p class="small-text muted" style="margin:8px 0 0">${escapeHtml(c.catatanManajemen)}</p>` : ""}
         </div>
         <div class="detail-box detail-box-full">
-          <h4>Catatan Validitas &amp; Sumber Rujukan</h4>
-          <p class="small-text" style="margin:0 0 8px">${escapeHtml(c.catatan || "-")}</p>
-          <div style="display:flex;gap:6px;flex-wrap:wrap">
-            ${(c.sumber || []).map((s) => `<span class="badge badge-slate">${escapeHtml(s)}</span>`).join("")}
+          <h4>Catatan &amp; Sumber Rujukan</h4>
+          <p class="small-text" style="margin:0 0 6px">${escapeHtml(c.catatan || "-")}</p>
+          <div style="display:flex;gap:5px;flex-wrap:wrap">
+            ${(c.sumber || []).map((s) => `<span class="badge badge-dicabut">${escapeHtml(s)}</span>`).join("")}
           </div>
         </div>
       </div>`;
 
-    document.getElementById("btnDownloadSingleSvg").addEventListener("click", () => {
+    document.getElementById("btnDlSvg").addEventListener("click", () => {
       downloadBlob(svgMarkup, `denah-iup-${c.id}.svg`, "image/svg+xml;charset=utf-8");
-      showToast(`Denah SVG untuk ${c.nama} berhasil diunduh.`);
+      showToast(`Denah SVG ${c.nama} diunduh.`);
     });
-
-    document.getElementById("btnDetailFocusMap").addEventListener("click", () => {
-      closeModal("detailModal");
+    document.getElementById("btnDetailFocus").addEventListener("click", () => {
+      document.getElementById("detailModal").classList.add("hidden");
       focusCompanyOnMap(c.id);
     });
-
-    modal.classList.remove("hidden");
+    document.getElementById("detailModal").classList.remove("hidden");
   }
 
-  function closeModal(id) {
-    document.getElementById(id)?.classList.add("hidden");
+  function openFindingModal(lat = -2.875, lng = 122.025) {
+    document.getElementById("findingLat").value = Number(lat).toFixed(6);
+    document.getElementById("findingLng").value = Number(lng).toFixed(6);
+    document.getElementById("findingModal").classList.remove("hidden");
   }
 
-  // ---- View Mode Switching ----
-  function setMapMode(mode) {
-    state.mapMode = mode;
-    const isGeo = mode === "geo";
-    document.getElementById("geoMapView").classList.toggle("hidden", !isGeo);
-    document.getElementById("blueprintView").classList.toggle("hidden", isGeo);
-    document.getElementById("tabGeoMap").classList.toggle("active", isGeo);
-    document.getElementById("tabBlueprint").classList.toggle("active", !isGeo);
-    document.getElementById("tabGeoMap").setAttribute("aria-selected", String(isGeo));
-    document.getElementById("tabBlueprint").setAttribute("aria-selected", String(!isGeo));
-    if (isGeo && map) {
-      setTimeout(() => map.invalidateSize(), 60);
-    } else {
-      renderCollectiveBlueprint();
-    }
-  }
-
-  function setDirView(view) {
-    state.dirView = view;
-    const isTable = view === "table";
-    document.getElementById("tableViewWrap").classList.toggle("hidden", !isTable);
-    document.getElementById("cardsViewWrap").classList.toggle("hidden", isTable);
-    document.getElementById("btnViewTable").classList.toggle("active", isTable);
-    document.getElementById("btnViewCards").classList.toggle("active", !isTable);
-  }
-
-  // ---- CSV Export ----
-  function exportCsv() {
-    const headers = [
-      "Nama Perusahaan",
-      "Kecamatan",
-      "Lokasi Lengkap",
-      "Jenis Izin",
-      "Status",
-      "Total Luas (Ha)",
-      "Daftar SK IUP",
-      "Pemilik / Pemegang Saham",
-      "Sumber Rujukan"
-    ];
+  // ---- Exports ----
+  function exportCompaniesCsv(list = state.filtered) {
+    const headers = ["Nama Perusahaan", "Kategori Hukum", "Kecamatan", "Lokasi", "Status", "Luas (Ha)", "Daftar SK", "Pemilik", "Sumber"];
     const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const rows = state.filtered.map((c) => [
+    const rows = list.map((c) => [
       c.nama,
+      c.kategoriHukum,
       c.kecamatan,
       c.lokasiLengkap,
-      c.jenisIzin,
       c.statusOperasi,
       c.totalLuasHa,
       (c.daftarIup || []).map((i) => `${i.nomorSk} (${i.luasHa} ha)`).join(" | "),
       (c.pemilik || []).map((p) => `${p.nama}${p.porsi != null ? ` ${p.porsi}%` : ""}`).join(" | "),
       (c.sumber || []).join(" | ")
     ]);
-    const csv = "\uFEFF" + [headers.map(q).join(","), ...rows.map((r) => r.map(q).join(","))].join("\n");
-    downloadBlob(csv, "data-perusahaan-nikel-morowali.csv", "text/csv;charset=utf-8");
-    showToast(`Berhasil mengekspor ${state.filtered.length} perusahaan ke CSV.`);
+    downloadBlob("\uFEFF" + [headers.map(q).join(","), ...rows.map((r) => r.map(q).join(","))].join("\n"), "data-iup-nikel-morowali-resmi-dicabut.csv", "text/csv;charset=utf-8");
+    showToast(`Berhasil mengekspor ${list.length} entitas IUP.`);
   }
 
-  // ---- Add Company Form ----
-  function handleAddCompanySubmit(ev) {
-    ev.preventDefault();
-    const fd = new FormData(ev.target);
-    const nama = String(fd.get("nama") || "").trim();
-    const kecamatan = String(fd.get("kecamatan") || "Bahodopi");
-    const desa = String(fd.get("desa") || "").trim();
-    const nomorSk = String(fd.get("nomorSk") || "").trim();
-    const luasHa = Number(fd.get("luasHa")) || 100;
-    const statusTag = String(fd.get("statusTag") || "aktif");
-    const masaBerlaku = String(fd.get("masaBerlaku") || "").trim() || "Verifikasi di MODI ESDM";
-    const pemilikRaw = String(fd.get("pemilik") || "").trim();
-    const catatan = String(fd.get("catatan") || "").trim() || "Data ditambahkan secara lokal oleh pengguna.";
+  function exportIllegalCsv() {
+    const headers = ["Nama Kasus / Zona", "Jenis", "Badge", "Kecamatan", "Lokasi", "Rincian Luas", "Potensi Denda", "Instansi", "Tanggal", "Sumber"];
+    const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const rows = state.illegalZones.map((z) => [z.nama, z.jenisKasus, z.badgeText, z.kecamatan, z.lokasi, z.rincianLuas, z.dendaPotensi, z.instansiPenindak, z.tanggal, z.sumberNama]);
+    downloadBlob("\uFEFF" + [headers.map(q).join(","), ...rows.map((r) => r.map(q).join(","))].join("\n"), "daftar-kasus-ilegal-satgas-pkh-morowali.csv", "text/csv;charset=utf-8");
+    showToast(`Berhasil mengekspor ${state.illegalZones.length} catatan kasus/pantauan.`);
+  }
 
-    const anchor = KECAMATAN_ANCHORS[kecamatan] || [-2.85, 122.10];
-    const jitterLat = (Math.random() - 0.5) * 0.04;
-    const jitterLng = (Math.random() - 0.5) * 0.04;
-    const cLat = anchor[0] + jitterLat;
-    const cLng = anchor[1] + jitterLng;
-    // Scale side length proportionally to sqrt(ha)
-    const halfDeg = Math.max(0.008, Math.min(0.06, Math.sqrt(luasHa / 100) * 0.0045));
-
-    const polygon = [
-      [cLat + halfDeg, cLng - halfDeg],
-      [cLat + halfDeg * 0.85, cLng + halfDeg * 1.1],
-      [cLat - halfDeg * 0.9, cLng + halfDeg],
-      [cLat - halfDeg, cLng - halfDeg * 0.85]
-    ];
-
-    const pemilik = pemilikRaw
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean)
-      .map((entry) => {
-        const m = entry.match(/^(.*?)\s*\(([\d.,]+)\s*%\)$/);
-        if (m) return { nama: m[1].trim(), porsi: parseFloat(m[2].replace(",", ".")), peran: "Pemegang Saham (input lokal)" };
-        return { nama: entry, porsi: null, peran: "Pemilik / Pengurus (input lokal)" };
-      });
-
-    const id = `custom-${Date.now()}`;
-    const warna = CUSTOM_PALETTE[state.companies.length % CUSTOM_PALETTE.length];
-
-    const newCompany = {
-      id,
-      nama,
-      subJudul: `Input Lokal · ${desa}`,
-      singkatan: nama.slice(0, 4).toUpperCase(),
-      warna,
-      kecamatan,
-      kecamatanList: [kecamatan],
-      lokasiLengkap: `${desa}, Kec. ${kecamatan}, Kab. Morowali, Sulawesi Tengah`,
-      kantorPusat: "Input lokal pengguna",
-      komoditas: "Nikel",
-      jenisIzin: statusTag === "iupk" ? "IUPK" : "IUP OP",
-      statusOperasi: badgeLabel(statusTag),
-      statusTag,
-      statusCnc: "Perlu Verifikasi MODI ESDM",
-      totalLuasHa: luasHa,
-      center: [cLat, cLng],
-      daftarIup: [
-        {
-          blok: `Blok ${desa}`,
-          nomorSk,
-          kodeWiup: "Input lokal",
-          tahap: badgeLabel(statusTag),
-          penerbit: "Verifikasi ESDM / DPMPTSP",
-          luasHa,
-          masaBerlaku,
-          letak: `${desa}, Kec. ${kecamatan}, Kab. Morowali`,
-          kawasan: "Sketsa lokasi indikatif",
-          polygon
-        }
-      ],
-      kepemilikanPublik: true,
-      labelKepemilikan: "Input Lokal Pengguna",
-      pemilik: pemilik.length ? pemilik : [{ nama: "Belum diisi", porsi: null, peran: "-" }],
-      catatanManajemen: "Tersimpan secara lokal di browser Anda (localStorage).",
-      catatan,
-      sumber: ["Input Lokal Pengguna (verifikasi ke MODI ESDM)"],
-      modiQuery: nama
+  function exportFindingsGeojson() {
+    if (!state.findings.length) {
+      showToast("Belum ada temuan satelit untuk diekspor.");
+      return;
+    }
+    const fc = {
+      type: "FeatureCollection",
+      features: state.findings.map((f) => ({
+        type: "Feature",
+        properties: { judul: f.judul, luas_ha: f.luasHa || 0, citra: f.citra, catatan: f.catatan, dibuat: f.createdAt },
+        geometry: { type: "Point", coordinates: [Number(f.lng), Number(f.lat)] }
+      }))
     };
-
-    const customList = loadCustomCompanies();
-    customList.push(newCompany);
-    saveCustomCompanies(customList);
-    state.companies.push(newCompany);
-
-    ev.target.reset();
-    closeModal("addModal");
-    applyFilters();
-    showToast(`${nama} berhasil ditambahkan ke daftar & peta.`);
-    focusCompanyOnMap(id);
+    downloadBlob(JSON.stringify(fc, null, 2), "temuan-satelit-webnikel-morowali.geojson", "application/geo+json");
+    showToast("Temuan satelit berhasil diekspor ke GeoJSON.");
   }
 
-  // ---- Master Render ----
-  function renderAll() {
-    renderKpis();
-    renderMapLayers();
-    if (state.mapMode === "blueprint") renderCollectiveBlueprint();
-    renderCharts();
-    renderDirectory();
+  // ---- Search Bar on GIS Map ----
+  function handleGisSearchInput() {
+    const q = document.getElementById("gisSearchInput").value.trim();
+    const host = document.getElementById("gisSearchResults");
+    if (!q) {
+      host.classList.add("hidden");
+      return;
+    }
+
+    const ql = q.toLowerCase();
+    const results = [];
+
+    const coords = parseCoords(q);
+    if (coords) {
+      results.push(`<button type="button" class="sr-item" data-search-coord="${coords.lat},${coords.lng}"><div><strong>Cek Koordinat ${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}</strong><small>Uji otomatis masuk IUP Resmi / Dicabut / Tidak Terdaftar</small></div></button>`);
+    }
+
+    for (const c of state.companies) {
+      const hay = `${c.nama} ${c.kecamatan} ${c.lokasiLengkap} ${(c.daftarIup || []).map((i) => i.nomorSk).join(" ")}`.toLowerCase();
+      if (hay.includes(ql)) {
+        const bm = badgeMeta(c);
+        results.push(`<button type="button" class="sr-item" data-focus-company="${escapeHtml(c.id)}"><div><strong>${escapeHtml(c.nama)}</strong><small><span class="badge ${bm.cls}" style="font-size:0.6rem">${bm.label}</span> · ${escapeHtml(c.kecamatan)}</small></div></button>`);
+      }
+    }
+    for (const z of state.illegalZones) {
+      if (`${z.nama} ${z.lokasi} ${z.pihakTerkait}`.toLowerCase().includes(ql)) {
+        const zm = zoneBadgeMeta(z);
+        results.push(`<button type="button" class="sr-item" data-focus-zone="${escapeHtml(z.id)}"><div><strong>${escapeHtml(z.nama)}</strong><small><span class="badge ${zm.cls}" style="font-size:0.6rem">${z.badgeText}</span></small></div></button>`);
+      }
+    }
+
+    host.innerHTML = results.slice(0, 8).join("") || `<div class="sr-item"><small>Tidak ditemukan. Coba nama PT, desa, atau koordinat <code>-3.068, 122.214</code>.</small></div>`;
+    host.classList.remove("hidden");
   }
 
-  // ---- Event Wiring ----
+  // ---- Wire Events ----
   function bindEvents() {
+    // Portal Tabs
+    document.querySelectorAll("[data-portal-tab]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        switchPortalTab(btn.dataset.portalTab);
+      });
+    });
+
+    // Header right icon buttons
+    document.querySelectorAll("[data-open-side]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        switchPortalTab("gis");
+        openSideTab(btn.dataset.openSide);
+      });
+    });
+    document.getElementById("btnHdrAdd").addEventListener("click", () => {
+      document.getElementById("addModal").classList.remove("hidden");
+    });
+    document.getElementById("btnMobilePanel").addEventListener("click", () => openSideTab("layers"));
+
+    // Dock controls
+    document.querySelectorAll(".dock-tab").forEach((b) => {
+      b.addEventListener("click", () => openSideTab(b.dataset.sideTab));
+    });
+    document.getElementById("btnDockCollapse").addEventListener("click", () => {
+      document.getElementById("rightDock").classList.toggle("collapsed");
+    });
+    document.getElementById("btnDockClose").addEventListener("click", () => {
+      document.getElementById("rightDock").classList.add("closed");
+      document.getElementById("btnReopenDock").classList.remove("hidden");
+    });
+    document.getElementById("btnReopenDock").addEventListener("click", () => openSideTab("layers"));
+
+    // Quick summary chips on map
+    document.querySelectorAll("[data-quick-status]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.sideFilter = btn.dataset.quickStatus;
+        document.querySelectorAll("[data-side-filter]").forEach((p) => p.classList.toggle("active", p.dataset.sideFilter === state.sideFilter));
+        renderSideIndexList();
+        openSideTab("list");
+      });
+    });
+
+    // Side index filters
+    document.querySelectorAll("[data-side-filter]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.sideFilter = btn.dataset.sideFilter;
+        document.querySelectorAll("[data-side-filter]").forEach((p) => p.classList.toggle("active", p === btn));
+        renderSideIndexList();
+      });
+    });
+
+    // Layer checkboxes
+    const layerMap = {
+      lyrResmi: "resmi",
+      lyrEvaluasi: "evaluasi",
+      lyrDicabut: "dicabut",
+      lyrIlegal: "ilegal",
+      lyrPantau: "pantau",
+      lyrUserFindings: "userFindings",
+      lyrLandmarks: "landmarks",
+      lyrLabels: "labels"
+    };
+    Object.entries(layerMap).forEach(([id, key]) => {
+      document.getElementById(id)?.addEventListener("change", (e) => {
+        state.layers[key] = e.target.checked;
+        syncLayerVisibility();
+      });
+    });
+
+    // GIS Toolbar Buttons
+    document.getElementById("toolBasemap").addEventListener("click", () => {
+      document.getElementById("basemapPanel").classList.toggle("hidden");
+    });
+    document.getElementById("btnCloseBasemap").addEventListener("click", () => {
+      document.getElementById("basemapPanel").classList.add("hidden");
+    });
+    document.querySelectorAll(".bm-card").forEach((btn) => {
+      btn.addEventListener("click", () => switchMainBasemap(btn.dataset.basemap));
+    });
+    document.getElementById("toolSwipe").addEventListener("click", () => toggleMainSwipe());
+    document.getElementById("toolCheckPoint").addEventListener("click", () => setActiveTool("check"));
+    document.getElementById("toolMeasure").addEventListener("click", () => setActiveTool("measure"));
+    document.getElementById("toolMarkFinding").addEventListener("click", () => setActiveTool("finding"));
+    document.getElementById("toolModeCancel").addEventListener("click", () => setActiveTool(null));
+    document.getElementById("toolModeFinish").addEventListener("click", () => {
+      if (measurePts.length >= 3) {
+        const ha = sphericalAreaHa(measurePts);
+        showToast(`Estimasi luas bukaan terukur: ${formatHa(ha)} ha`);
+      }
+      setActiveTool(null);
+    });
+    document.getElementById("btnClosePointCheck").addEventListener("click", () => {
+      document.getElementById("pointCheckCard").classList.add("hidden");
+      grpTools.clearLayers();
+    });
+
+    // Map Zoom / Home / Locate / Fullscreen
+    document.getElementById("btnZoomIn").addEventListener("click", () => map?.zoomIn());
+    document.getElementById("btnZoomOut").addEventListener("click", () => map?.zoomOut());
+    document.getElementById("btnMapHome").addEventListener("click", fitAllMorowali);
+    document.getElementById("btnMapLocate").addEventListener("click", () => {
+      if (!navigator.geolocation) return showToast("Browser tidak mendukung geolokasi.");
+      navigator.geolocation.getCurrentPosition(
+        (pos) => map?.setView([pos.coords.latitude, pos.coords.longitude], 13),
+        () => showToast("Izin lokasi ditolak.")
+      );
+    });
+    document.getElementById("btnMapFullscreen").addEventListener("click", () => {
+      const stage = document.querySelector(".gis-stage");
+      if (!document.fullscreenElement) stage?.requestFullscreen?.();
+      else document.exitFullscreen?.();
+    });
+
+    // GIS Search Bar
+    document.getElementById("gisSearchInput").addEventListener("input", handleGisSearchInput);
+    document.getElementById("gisSearchForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const q = document.getElementById("gisSearchInput").value.trim();
+      const coords = parseCoords(q);
+      if (coords) {
+        document.getElementById("gisSearchResults").classList.add("hidden");
+        runPointCheckAndZoom(coords.lat, coords.lng);
+      } else {
+        handleGisSearchInput();
+      }
+    });
+
+    // Bottom Attribute Drawer
+    document.getElementById("btnToggleAttrDrawer").addEventListener("click", () => {
+      const drawer = document.getElementById("attrDrawer");
+      drawer.classList.toggle("collapsed");
+      document.getElementById("attrDrawerIcon").innerHTML = drawer.classList.contains("collapsed") ? "&#9650;" : "&#9660;";
+    });
+    document.querySelectorAll("[data-attr-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.attrTab = btn.dataset.attrTab;
+        document.querySelectorAll("[data-attr-tab]").forEach((b) => b.classList.toggle("active", b === btn));
+        renderAttrDrawerTable();
+      });
+    });
+    document.getElementById("btnAttrExportCsv").addEventListener("click", () => {
+      if (state.attrTab === "iup") exportCompaniesCsv(state.companies);
+      else exportIllegalCsv();
+    });
+
+    // Satellite Studio Controls
+    document.getElementById("satLeftLayer").addEventListener("change", (e) => updateSatImagery("left", e.target.value));
+    document.getElementById("satRightLayer").addEventListener("change", (e) => updateSatImagery("right", e.target.value));
+    document.getElementById("btnSatAddFinding").addEventListener("click", () => {
+      const c = satMap ? satMap.getCenter() : { lat: -3.068, lng: 122.214 };
+      openFindingModal(c.lat, c.lng);
+    });
+    document.getElementById("coordCheckForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const raw = document.getElementById("coordCheckInput").value;
+      const coords = parseCoords(raw);
+      if (!coords) {
+        document.getElementById("coordFormResult").innerHTML = `<span style="color:#b91c1c">Format tidak dikenali. Contoh: <code>-3.068, 122.214</code></span>`;
+        return;
+      }
+      const hits = checkCoordinateStatus(coords.lat, coords.lng);
+      document.getElementById("coordFormResult").innerHTML = renderCheckResultHtml(coords.lat, coords.lng, hits);
+      if (satMap) satMap.setView([coords.lat, coords.lng], 13);
+    });
+    document.querySelectorAll("[data-test-coord]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.getElementById("coordCheckInput").value = btn.dataset.testCoord;
+        document.getElementById("coordCheckForm").dispatchEvent(new Event("submit"));
+      });
+    });
+    document.getElementById("btnExportFindingsGeojson").addEventListener("click", exportFindingsGeojson);
+
+    // Directory Sub-Tabs & Filters
+    document.getElementById("subTabIup").addEventListener("click", () => {
+      document.getElementById("subTabIup").classList.add("active");
+      document.getElementById("subTabIllegal").classList.remove("active");
+      document.getElementById("dirPaneIup").classList.remove("hidden");
+      document.getElementById("dirPaneIllegal").classList.add("hidden");
+    });
+    document.getElementById("subTabIllegal").addEventListener("click", () => {
+      document.getElementById("subTabIllegal").classList.add("active");
+      document.getElementById("subTabIup").classList.remove("active");
+      document.getElementById("dirPaneIllegal").classList.remove("hidden");
+      document.getElementById("dirPaneIup").classList.add("hidden");
+    });
+    document.querySelectorAll("[data-illegal-filter]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.illegalFilter = btn.dataset.illegalFilter;
+        document.querySelectorAll("[data-illegal-filter]").forEach((b) => b.classList.toggle("active", b === btn));
+        renderIllegalCases();
+      });
+    });
+    document.getElementById("btnExportIllegalCsv").addEventListener("click", exportIllegalCsv);
+
     document.getElementById("searchInput").addEventListener("input", (e) => {
       state.search = e.target.value;
-      state.activeCompanyId = null;
       applyFilters();
     });
-
     document.getElementById("filterKecamatan").addEventListener("change", (e) => {
       state.kecamatan = e.target.value;
-      state.activeCompanyId = null;
       applyFilters();
     });
-
     document.getElementById("filterStatus").addEventListener("change", (e) => {
-      state.statusTag = e.target.value;
-      state.activeCompanyId = null;
+      state.statusFilter = e.target.value;
       applyFilters();
     });
-
     document.getElementById("filterOwnership").addEventListener("change", (e) => {
       state.ownership = e.target.value;
-      state.activeCompanyId = null;
       applyFilters();
     });
-
     document.getElementById("btnResetFilters").addEventListener("click", () => {
-      state.search = "";
-      state.kecamatan = "";
-      state.statusTag = "";
-      state.ownership = "";
-      state.activeCompanyId = null;
+      state.search = ""; state.kecamatan = ""; state.statusFilter = ""; state.ownership = "";
       document.getElementById("searchInput").value = "";
       document.getElementById("filterKecamatan").value = "";
       document.getElementById("filterStatus").value = "";
       document.getElementById("filterOwnership").value = "";
       applyFilters();
     });
-
-    document.getElementById("tabGeoMap").addEventListener("click", () => setMapMode("geo"));
-    document.getElementById("tabBlueprint").addEventListener("click", () => setMapMode("blueprint"));
-    document.getElementById("btnViewTable").addEventListener("click", () => setDirView("table"));
-    document.getElementById("btnViewCards").addEventListener("click", () => setDirView("cards"));
-
-    document.querySelectorAll("[data-basemap]").forEach((btn) => {
-      btn.addEventListener("click", () => switchBasemap(btn.dataset.basemap));
+    document.getElementById("btnExportCsv").addEventListener("click", () => exportCompaniesCsv(state.filtered));
+    document.getElementById("btnViewTable").addEventListener("click", () => {
+      document.getElementById("btnViewTable").classList.add("active");
+      document.getElementById("btnViewCards").classList.remove("active");
+      document.getElementById("tableViewWrap").classList.remove("hidden");
+      document.getElementById("cardsViewWrap").classList.add("hidden");
     });
-
-    document.getElementById("toggleImip").addEventListener("change", (e) => {
-      state.showImip = e.target.checked;
-      renderLandmarks();
+    document.getElementById("btnViewCards").addEventListener("click", () => {
+      document.getElementById("btnViewCards").classList.add("active");
+      document.getElementById("btnViewTable").classList.remove("active");
+      document.getElementById("cardsViewWrap").classList.remove("hidden");
+      document.getElementById("tableViewWrap").classList.add("hidden");
     });
-
-    document.getElementById("btnFitBounds").addEventListener("click", fitAllFiltered);
-    document.getElementById("btnExportCsv").addEventListener("click", exportCsv);
-
-    document.getElementById("btnDownloadAllBlueprint").addEventListener("click", () => {
-      const svg = buildCollectiveBlueprintSvg(state.filtered);
-      downloadBlob(svg, "denah-sketsa-iup-nikel-morowali.svg", "image/svg+xml;charset=utf-8");
-      showToast("Denah kolektif IUP (SVG) berhasil diunduh.");
-    });
-
-    // Sort buttons
     document.querySelectorAll(".sort-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         const key = btn.dataset.sort;
-        if (state.sortKey === key) {
-          state.sortDir = state.sortDir === "asc" ? "desc" : "asc";
-        } else {
+        if (state.sortKey === key) state.sortDir = state.sortDir === "asc" ? "desc" : "asc";
+        else {
           state.sortKey = key;
           state.sortDir = key === "totalLuasHa" ? "desc" : "asc";
         }
@@ -1133,53 +1813,204 @@
       });
     });
 
-    // Modals
-    document.getElementById("btnAddCompany").addEventListener("click", () => {
-      document.getElementById("addModal").classList.remove("hidden");
+    // Blueprint collective download
+    document.getElementById("btnDownloadAllBlueprint").addEventListener("click", () => {
+      downloadBlob(buildCollectiveBlueprintSvg(state.companies), "denah-sketsa-iup-morowali.svg", "image/svg+xml;charset=utf-8");
+      showToast("Denah kolektif SVG diunduh.");
     });
-    document.getElementById("btnCloseAdd").addEventListener("click", () => closeModal("addModal"));
-    document.getElementById("btnCancelAdd").addEventListener("click", () => closeModal("addModal"));
-    document.getElementById("btnCloseDetail").addEventListener("click", () => closeModal("detailModal"));
-    document.getElementById("addCompanyForm").addEventListener("submit", handleAddCompanySubmit);
 
-    // Close modals on backdrop click or Escape
+    // Modals close
+    document.getElementById("btnCloseDetail").addEventListener("click", () => document.getElementById("detailModal").classList.add("hidden"));
+    document.getElementById("btnCloseAdd").addEventListener("click", () => document.getElementById("addModal").classList.add("hidden"));
+    document.getElementById("btnCancelAdd").addEventListener("click", () => document.getElementById("addModal").classList.add("hidden"));
+    document.getElementById("btnCloseFinding").addEventListener("click", () => document.getElementById("findingModal").classList.add("hidden"));
+    document.getElementById("btnCancelFinding").addEventListener("click", () => document.getElementById("findingModal").classList.add("hidden"));
+
     document.querySelectorAll(".modal-backdrop").forEach((bd) => {
       bd.addEventListener("click", (e) => {
         if (e.target === bd) bd.classList.add("hidden");
       });
     });
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") {
-        closeModal("detailModal");
-        closeModal("addModal");
-      }
+
+    // Add Company Submit
+    document.getElementById("addCompanyForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const nama = String(fd.get("nama") || "").trim();
+      const kecamatan = String(fd.get("kecamatan") || "Bahodopi");
+      const desa = String(fd.get("desa") || "").trim();
+      const nomorSk = String(fd.get("nomorSk") || "").trim();
+      const luasHa = Number(fd.get("luasHa")) || 100;
+      const statusTag = String(fd.get("statusTag") || "aktif");
+      const kategoriHukum = statusTag === "dicabut" ? "dicabut" : statusTag === "evaluasi" ? "evaluasi" : "resmi";
+      const anchor = KECAMATAN_ANCHORS[kecamatan] || [-2.85, 122.10];
+      const cLat = anchor[0] + (Math.random() - 0.5) * 0.03;
+      const cLng = anchor[1] + (Math.random() - 0.5) * 0.03;
+      const d = Math.max(0.008, Math.min(0.05, Math.sqrt(luasHa / 100) * 0.004));
+      const newCo = {
+        id: `custom-${Date.now()}`,
+        nama,
+        subJudul: `Input Lokal · ${desa}`,
+        singkatan: nama.replace(/[^A-Z]/g, "").slice(0, 4) || "LOK",
+        warna: kategoriHukum === "dicabut" ? "#475569" : kategoriHukum === "evaluasi" ? "#d97706" : "#0284c7",
+        kecamatan,
+        kecamatanList: [kecamatan],
+        lokasiLengkap: `${desa}, Kec. ${kecamatan}, Kab. Morowali`,
+        kantorPusat: "Input lokal pengguna",
+        komoditas: "Nikel",
+        jenisIzin: statusTag === "iupk" ? "IUPK" : "IUP OP",
+        statusOperasi: badgeMeta({ kategoriHukum, statusTag }).label,
+        statusTag,
+        kategoriHukum,
+        statusCnc: "Input Lokal (Verifikasi MODI)",
+        totalLuasHa: luasHa,
+        center: [cLat, cLng],
+        daftarIup: [
+          {
+            blok: `Blok ${desa}`,
+            nomorSk,
+            kodeWiup: "Input lokal",
+            tahap: statusTag,
+            penerbit: "Verifikasi ESDM",
+            luasHa,
+            masaBerlaku: String(fd.get("masaBerlaku") || "Cek MODI ESDM"),
+            letak: `${desa}, Kec. ${kecamatan}`,
+            kawasan: "Sketsa lokal",
+            polygon: [
+              [cLat + d, cLng - d],
+              [cLat + d * 0.85, cLng + d],
+              [cLat - d * 0.9, cLng + d * 0.9],
+              [cLat - d, cLng - d * 0.8]
+            ]
+          }
+        ],
+        kepemilikanPublik: true,
+        pemilik: String(fd.get("pemilik") || "").split(",").map((s) => ({ nama: s.trim(), porsi: null, peran: "Input lokal" })).filter((p) => p.nama),
+        catatan: String(fd.get("catatan") || "Data ditambahkan secara lokal oleh pengguna."),
+        sumber: ["Input Lokal Pengguna"]
+      };
+      const custom = loadJsonStorage(STORAGE_COMPANIES_KEY);
+      custom.push(newCo);
+      saveJsonStorage(STORAGE_COMPANIES_KEY, custom);
+      state.companies.push(newCo);
+      e.target.reset();
+      document.getElementById("addModal").classList.add("hidden");
+      updateSummaryCounters();
+      renderMainMapLayers();
+      renderSatOverlays();
+      renderSideIndexList();
+      renderAttrDrawerTable();
+      applyFilters();
+      showToast(`${nama} berhasil ditambahkan!`);
+      focusCompanyOnMap(newCo.id);
     });
 
-    // Delegated clicks for detail modal, map focus, and blueprint cards
+    // Finding Form Submit
+    document.getElementById("findingForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const item = {
+        id: `fnd-${Date.now()}`,
+        judul: String(fd.get("judul") || "").trim(),
+        lat: parseFloat(fd.get("lat")),
+        lng: parseFloat(fd.get("lng")),
+        luasHa: parseFloat(fd.get("luasHa")) || 0,
+        citra: String(fd.get("citra") || ""),
+        catatan: String(fd.get("catatan") || "").trim(),
+        createdAt: new Date().toISOString()
+      };
+      state.findings.unshift(item);
+      saveJsonStorage(STORAGE_FINDINGS_KEY, state.findings);
+      e.target.reset();
+      document.getElementById("findingModal").classList.add("hidden");
+      updateSummaryCounters();
+      renderFindingsList();
+      renderMainMapLayers();
+      renderSatOverlays();
+      showToast("Pin temuan satelit tersimpan di browser Anda.");
+    });
+
+    // Delegated Global Clicks
     document.body.addEventListener("click", (e) => {
-      const detailBtn = e.target.closest("[data-open-detail]");
-      if (detailBtn) {
-        openDetailModal(detailBtn.dataset.openDetail);
+      const openDet = e.target.closest("[data-open-detail]");
+      if (openDet) {
+        e.stopPropagation();
+        openDetailModal(openDet.dataset.openDetail);
         return;
       }
-      const focusBtn = e.target.closest("[data-focus-id]");
-      if (focusBtn) {
-        focusCompanyOnMap(focusBtn.dataset.focusId);
+      const focusCo = e.target.closest("[data-focus-company]");
+      if (focusCo) {
+        document.getElementById("gisSearchResults").classList.add("hidden");
+        focusCompanyOnMap(focusCo.dataset.focusCompany);
         return;
       }
-      const bpCard = e.target.closest("[data-bp-company]");
-      if (bpCard) {
-        openDetailModal(bpCard.dataset.bpCompany);
+      const focusZn = e.target.closest("[data-focus-zone]");
+      if (focusZn) {
+        document.getElementById("gisSearchResults").classList.add("hidden");
+        focusZoneOnMap(focusZn.dataset.focusZone);
+        return;
+      }
+      const satJump = e.target.closest("[data-sat-jump]");
+      if (satJump) {
+        const [la, ln, zm] = satJump.dataset.satJump.split(",").map(Number);
+        jumpSatellite(la, ln, zm || 13);
+        return;
+      }
+      const jumpSat = e.target.closest("[data-jump-sat]");
+      if (jumpSat) {
+        document.getElementById("detailModal").classList.add("hidden");
+        const [la, ln, zm] = jumpSat.dataset.jumpSat.split(",").map(Number);
+        jumpSatellite(la, ln, zm || 13);
+        return;
+      }
+      const srCoord = e.target.closest("[data-search-coord]");
+      if (srCoord) {
+        const [la, ln] = srCoord.dataset.searchCoord.split(",").map(Number);
+        document.getElementById("gisSearchResults").classList.add("hidden");
+        runPointCheckAndZoom(la, ln);
+        return;
+      }
+      const prefill = e.target.closest("[data-prefill-finding]");
+      if (prefill) {
+        const [la, ln] = prefill.dataset.prefillFinding.split(",").map(Number);
+        openFindingModal(la, ln);
+        return;
+      }
+      const delF = e.target.closest("[data-del-finding]");
+      if (delF) {
+        state.findings = state.findings.filter((x) => x.id !== delF.dataset.delFinding);
+        saveJsonStorage(STORAGE_FINDINGS_KEY, state.findings);
+        updateSummaryCounters();
+        renderFindingsList();
+        renderMainMapLayers();
+        renderSatOverlays();
+        showToast("Temuan lokal dihapus.");
       }
     });
+  }
+
+  function runPointCheckAndZoom(lat, lng) {
+    switchPortalTab("gis");
+    if (!map) return;
+    map.setView([lat, lng], 13);
+    const hits = checkCoordinateStatus(lat, lng);
+    grpTools.clearLayers();
+    L.circleMarker([lat, lng], { radius: 8, color: hits.length ? "#0079c1" : "#dc2626", fillColor: "#ffb300", fillOpacity: 0.9, weight: 2.5 }).addTo(grpTools);
+    document.getElementById("pointCheckTitle").textContent = "Hasil Cek Koordinat IUP";
+    document.getElementById("pointCheckBody").innerHTML = renderCheckResultHtml(lat, lng, hits);
+    document.getElementById("pointCheckCard").classList.remove("hidden");
   }
 
   // ---- Boot ----
   document.addEventListener("DOMContentLoaded", () => {
     initData();
-    renderSources();
-    initMap();
-    bindEvents();
+    initMainMap();
+    renderSideIndexList();
+    renderAttrDrawerTable();
+    renderIllegalCases();
+    renderFindingsList();
+    renderGuideAndSources();
     applyFilters();
+    bindEvents();
   });
 })();

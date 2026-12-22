@@ -1,30 +1,27 @@
-# WebNikel Morowali — Pendataan Perusahaan & Denah Sketsa IUP Nikel
+# WebNikel Morowali — Portal GIS IUP Nikel (Adaptasi MOMI ESDM)
 
-Aplikasi web statis untuk pendataan perusahaan pertambangan nikel di **Kabupaten Morowali, Sulawesi Tengah**, dilengkapi **peta interaktif (GIS)**, **denah gambar sketsa IUP per perusahaan**, **daftar SK IUP & letak geografis**, serta **informasi pemilik/pemegang saham** berdasarkan data publik yang dapat diverifikasi.
+Portal WebGIS statis bergaya **Minerba One Map Indonesia (MOMI) / ESDM One Map** untuk memantau **IUP nikel resmi**, **IUP dengan catatan evaluasi/penindakan PPKH**, **IUP dicabut (BKPM/ESDM 2022)**, serta **zona indikasi tambang ilegal / di luar IUP** melalui perbandingan citra satelit di **Kabupaten Morowali (& irisan perbatasan Morowali Utara), Sulawesi Tengah**.
 
-## Fitur Utama
+## Pembaruan Utama
 
-- **Peta Interaktif (Leaflet.js)** dengan pilihan peta dasar *Topografi/Jalan*, *Citra Satelit (Esri World Imagery)*, dan *Penanda Kawasan Industri PT IMIP*.
-- **Mode Denah Gambar Sketsa IUP (Blueprint SVG)**: Tampilan denah khusus yang memuat sketsa poligon WIUP/IUP per perusahaan beserta **nama perusahaan, nomor SK IUP, luas (ha), dan daftar pemilik/pemegang saham** langsung di dalam denah gambar.
-- **Modal Denah Detail per Perusahaan**: Arah mata angin, skala, grid koordinat, sketsa multi-blok (jika perusahaan memiliki lebih dari satu SK/blok), diagram komposisi saham, serta tombol **Unduh Denah (SVG)**.
-- **Pencarian, Filter, & Pengurutan**: Filter berdasarkan kecamatan (*Bahodopi, Bungku Pesisir, Bungku Timur, Bungku Tengah*), jenis izin (*IUPK, IUP OP, Perlu Evaluasi/Sengketa*), dan status keterbukaan data pemilik (*Tercatat Publik / Perlu AHU & MODI*).
-- **Analitik Visual**: Grafik luas konsesi terbesar dan distribusi perusahaan per kecamatan.
-- **Tambah Data Lokal & Ekspor**: Tambah catatan perusahaan baru (tersimpan di `localStorage` browser), serta ekspor data ke format **CSV** atau **GeoJSON** (dapat dibuka di QGIS/ArcGIS).
-
-## Sumber Data & Catatan Validitas
-
-Data perusahaan dikompilasi dari rujukan publik terverifikasi, antara lain:
-- Direktorat Jenderal Mineral dan Batubara — Kementerian ESDM (`modi.esdm.go.id`, `momi.minerba.esdm.go.id`)
-- DPMPTSP Provinsi Sulawesi Tengah & SK Bupati Morowali (arsip publik)
-- Keterbukaan Informasi Bursa Efek Indonesia (BEI) untuk emiten publik (`INCO`, `NICL`, `NIC/ASX`)
-- Dokumen AMDAL, laporan korporasi publik, dan rujukan Ditjen AHU Kemenkumham
-
-> **Catatan Transparansi Data Spasial & Kepemilikan:**
-> Endpoint REST GIS internal MOMI ESDM (`momi.minerba.esdm.go.id/gisserver/rest/services`) memerlukan autentikasi token resmi (`499 Token Required`). Oleh karena itu, bentuk poligon pada peta/denah website ini merupakan **sketsa ilustratif** yang dijangkarkan pada koordinat geografis desa/kecamatan resmi dan diskalakan proporsional terhadap luas hektare izin. Data pemilik saham untuk perusahaan tertutup (non-publik) hanya dicantumkan apabila tersedia dalam sumber publik resmi; selebihnya ditandai untuk verifikasi melalui **MODI ESDM** dan **Ditjen AHU Kemenkumham**.
+- **Antarmuka Portal GIS ala MOMI ESDM**:
+  - Bilah header `SaddleBrown (#8B4513)` dengan aksen kuning-emas & cyan-teal khas portal MOMI/ESDM One Map.
+  - Kanvas peta layar penuh dengan toolbar gelap melayang (*Peta Dasar*, *Banding Satelit*, *Cek Titik IUP*, *Ukur Luas Ha*, *Tandai Temuan*).
+  - Panel samping kanan (*Peta Aktif / Layer*, *Daftar*, *Legenda*, *Info*) dan laci **Tabel Atribut** yang dapat dibuka/ditutup di bagian bawah peta.
+- **Studio Cek Citra Satelit (Before/After Swipe)**:
+  - Bandingkan **Sentinel-2 cloudless (2020–2023)** vs **Esri World Imagery terbaru / Sentinel-2 (2024)** dengan slider geser langsung di atas batas IUP resmi.
+  - **Cek Koordinat Otomatis (`Point-in-Polygon`)**: Tempel koordinat desimal dari Google Maps atau klik langsung di peta untuk mengetahui apakah titik berada di dalam IUP Resmi, Evaluasi, IUP Dicabut, Zona Penindakan, atau **TIDAK TERDAFTAR**.
+  - **Tandai Temuan Satelit Lokal** & ekspor ke GeoJSON.
+- **Pembedaan Tegas Resmi vs Evaluasi vs Dicabut vs Ilegal**:
+  - **IUP Resmi Aktif**: 10 perusahaan (IUPK & IUP OP).
+  - **IUP Resmi · Catatan Evaluasi / Penindakan**: 9 perusahaan (termasuk rilis Satgas PKH Nov 2025 untuk PT BMU & PT DSMI, Gakkum Kemenhut untuk PT BCPM, dan penyidikan Kejati Sulteng Apr 2026 untuk PT Cocoman disertai hak jawab).
+  - **IUP Dicabut (18 Feb 2022)**: 4 perusahaan berdasarkan SK Pencabutan BKPM/ESDM (PT Sinar Morokarta Perkasa, PT Kurnia Degess Raptama, PT Mandiri Jaya Nickel, PT Sulawesi Resources).
+  - **Daftar Kasus Ilegal / Luar IUP / Tanpa PPKH & Zona Pantauan Satelit**: 8 entri terperinci lengkap dengan luas, denda potensi, instansi penindak, modus, dan tautan sumber.
+- **Denah Sketsa Blueprint SVG**: Mode tampilan kolektif & modal unduhan SVG satuan per perusahaan.
 
 ## Menjalankan Secara Lokal
 
-Karena aplikasi ini tidak memerlukan proses *build*, cukup buka `index.html` di browser atau jalankan web server statis apa pun:
+Cukup buka `index.html` di browser atau jalankan web server statis:
 
 ```bash
 npx serve .
@@ -34,6 +31,4 @@ python -m http.server 8000
 
 ## Deploy ke Vercel
 
-1. Hubungkan repositori GitHub `LuqmanHakim7/webnikel` ke dashboard Vercel.
-2. Pilih Framework Preset: **Other** (Static Site), Build Command dikosongkan, Output Directory: `.`.
-3. Deploy — `vercel.json` sudah disertakan untuk header keamanan dan clean URLs.
+Repositori terhubung langsung ke Vercel (`webnikel.vercel.app`) sebagai static site (`framework: null`, output `.`).

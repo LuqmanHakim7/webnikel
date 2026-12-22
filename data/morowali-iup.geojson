@@ -1,8 +1,8 @@
 {
   "type": "FeatureCollection",
-  "name": "IUP_Nikel_Morowali_Sketsa_Ilustratif",
+  "name": "IUP_Nikel_Morowali_Resmi_Dicabut_Dan_Penindakan",
   "metadata": {
-    "description": "Sketsa poligon ilustratif IUP nikel Kabupaten Morowali berbasis koordinat desa & luas hektare dari rujukan publik ESDM/MODI, DPMPTSP Sulteng, dan BEI. Bukan batas kadastral resmi MOMI ESDM.",
+    "description": "Sketsa poligon ilustratif IUP nikel resmi, IUP evaluasi/penindakan, IUP dicabut (BKPM/ESDM 2022), dan zona temuan luar IUP/tanpa PPKH (Satgas PKH & Gakkum Kemenhut 2025). Bukan batas kadastral resmi MOMI ESDM.",
     "updated": "2026-12-22"
   },
   "features": [
@@ -10,49 +10,49 @@
       "type": "Feature",
       "properties": {
         "company_id": "vale-bahodopi",
+        "kategori": "RESMI_IUPK",
         "nama_perusahaan": "PT Vale Indonesia Tbk",
         "blok": "Blok Bahodopi (Blok 2 & 3)",
         "nomor_sk": "IUPK Perpanjangan KK (3 Mei 2024)",
         "kecamatan": "Bahodopi & Bungku Timur",
         "luas_ha": 22699,
         "status": "IUPK Operasi Produksi",
-        "pemilik": "MIND ID (34%), Vale Canada Ltd (33.88%), Sumitomo Metal Mining (11.48%), Publik BEI/INCO (20.64%)",
         "tipe_geometri": "Sketsa Ilustratif"
       },
       "geometry": {
         "type": "Polygon",
-        "coordinates": [[[121.955, -2.685], [122.035, -2.695], [122.078, -2.742], [122.088, -2.805], [122.045, -2.838], [121.972, -2.835], [121.930, -2.775], [121.930, -2.718], [121.955, -2.685]]]
+        "coordinates": [[[121.955, -2.685], [122.035, -2.695], [122.078, -2.742], [122.088, -2.805], [122.045, -2.838], [121.972, -2.835], [121.93, -2.775], [121.93, -2.718], [121.955, -2.685]]]
       }
     },
     {
       "type": "Feature",
       "properties": {
         "company_id": "bintangdelapan-mineral",
+        "kategori": "RESMI_IUP_OP",
         "nama_perusahaan": "PT Bintangdelapan Mineral",
         "blok": "Blok Fatufia / Bahodopi",
         "nomor_sk": "540.3/SK.001/DESDM/VI/2010",
         "kecamatan": "Bahodopi",
         "luas_ha": 20765,
         "status": "IUP Operasi Produksi",
-        "pemilik": "PT Panca Metta (35%), PT Meltapratama Perkasa (35%), Halim Mina (20%), Hamid Mina (10%)",
         "tipe_geometri": "Sketsa Ilustratif"
       },
       "geometry": {
         "type": "Polygon",
-        "coordinates": [[[122.045, -2.785], [122.132, -2.790], [122.142, -2.835], [122.142, -2.905], [122.088, -2.922], [122.012, -2.905], [122.005, -2.838], [122.045, -2.785]]]
+        "coordinates": [[[122.045, -2.785], [122.132, -2.79], [122.142, -2.835], [122.142, -2.905], [122.088, -2.922], [122.012, -2.905], [122.005, -2.838], [122.045, -2.785]]]
       }
     },
     {
       "type": "Feature",
       "properties": {
         "company_id": "hengjaya-mineralindo",
+        "kategori": "RESMI_IUP_OP",
         "nama_perusahaan": "PT Hengjaya Mineralindo",
         "blok": "Blok Tangofa & Bete-Bete",
         "nomor_sk": "540.3/SK.001/DESDM/VI/2011",
         "kecamatan": "Bungku Pesisir",
         "luas_ha": 5983,
         "status": "IUP Operasi Produksi",
-        "pemilik": "Nickel Industries Limited / ASX: NIC (80%), Keluarga Wijoyo (20%)",
         "tipe_geometri": "Sketsa Ilustratif"
       },
       "geometry": {
@@ -64,13 +64,13 @@
       "type": "Feature",
       "properties": {
         "company_id": "oti-eya-abadi",
+        "kategori": "RESMI_IUP_OP",
         "nama_perusahaan": "PT Oti Eya Abadi",
         "blok": "Blok Lele - Dampala - Siumbatu",
         "nomor_sk": "540/364/IUP-OP/DPMPTSP/2018",
         "kecamatan": "Bahodopi",
         "luas_ha": 3339.2,
         "status": "IUP Operasi Produksi",
-        "pemilik": "Ahmad Haji Ali SE, Hj. Ir. Nilam Sari Lawira, Syarifudin, Alwi Masyhur",
         "tipe_geometri": "Sketsa Ilustratif"
       },
       "geometry": {
@@ -81,194 +81,50 @@
     {
       "type": "Feature",
       "properties": {
-        "company_id": "mulai-dari-indonesia",
-        "nama_perusahaan": "PT Mulai Dari Indonesia",
-        "blok": "Blok Perbatasan Bahodopi - Bungku Pesisir",
-        "nomor_sk": "Terdaftar di MODI (No. SK perlu verifikasi)",
-        "kecamatan": "Bahodopi & Bungku Pesisir",
-        "luas_ha": 3147,
-        "status": "IUP OP (Evaluasi ESDM)",
-        "pemilik": "Belum dipublikasikan terbuka",
+        "company_id": "daya-sumber-mining-indonesia",
+        "kategori": "EVALUASI_PPKH",
+        "nama_perusahaan": "PT Daya Sumber Mining Indonesia",
+        "blok": "Blok Lele - Dampala (Historis)",
+        "nomor_sk": "540/406/DESDM-G.ST/2016",
+        "kecamatan": "Bahodopi",
+        "luas_ha": 4187,
+        "status": "Verifikasi Satgas PKH / PPKH (2025)",
         "tipe_geometri": "Sketsa Ilustratif"
       },
       "geometry": {
         "type": "Polygon",
-        "coordinates": [[[122.075, -2.885], [122.132, -2.890], [122.142, -2.922], [122.105, -2.942], [122.068, -2.930], [122.075, -2.885]]]
-      }
-    },
-    {
-      "type": "Feature",
-      "properties": {
-        "company_id": "oddell-indonesia",
-        "nama_perusahaan": "PT Oddell Indonesia",
-        "blok": "Blok Konsesi Oddell",
-        "nomor_sk": "540.3/SK.020/DESDM/IV/2010",
-        "kecamatan": "Bungku Tengah",
-        "luas_ha": 3050,
-        "status": "IUP Operasi Produksi",
-        "pemilik": "Swasta nasional (verifikasi AHU)",
-        "tipe_geometri": "Sketsa Ilustratif"
-      },
-      "geometry": {
-        "type": "Polygon",
-        "coordinates": [[[121.885, -2.575], [121.945, -2.580], [121.948, -2.625], [121.898, -2.635], [121.878, -2.612], [121.885, -2.575]]]
+        "coordinates": [[[122.032, -2.712], [122.088, -2.718], [122.092, -2.762], [122.044, -2.774], [122.022, -2.742], [122.032, -2.712]]]
       }
     },
     {
       "type": "Feature",
       "properties": {
         "company_id": "bumi-morowali-utama",
+        "kategori": "EVALUASI_PENINDAKAN",
         "nama_perusahaan": "PT Bumi Morowali Utama",
         "blok": "Blok Laroenai",
         "nomor_sk": "540.3/SK.004/DESDM/X/2011",
         "kecamatan": "Bungku Pesisir",
         "luas_ha": 1963,
-        "status": "IUP Operasi Produksi",
-        "pemilik": "Swasta nasional (verifikasi AHU)",
+        "status": "Penindakan Satgas PKH (62,15 ha tanpa PPKH, Nov 2025)",
         "tipe_geometri": "Sketsa Ilustratif"
       },
       "geometry": {
         "type": "Polygon",
-        "coordinates": [[[122.212, -3.028], [122.265, -3.030], [122.266, -3.065], [122.220, -3.071], [122.208, -3.050], [122.212, -3.028]]]
-      }
-    },
-    {
-      "type": "Feature",
-      "properties": {
-        "company_id": "graha-mining-utama",
-        "nama_perusahaan": "PT Graha Mining Utama",
-        "blok": "Blok Siumbatu",
-        "nomor_sk": "252/1/IUP/PMDN/2022",
-        "kecamatan": "Bahodopi",
-        "luas_ha": 1102,
-        "status": "IUP OP (Sorotan DAS)",
-        "pemilik": "PT Riz Pratama Indonesia (80%), PT Mineral Bumi Nusantara (20%)",
-        "tipe_geometri": "Sketsa Ilustratif"
-      },
-      "geometry": {
-        "type": "Polygon",
-        "coordinates": [[[122.125, -2.768], [122.156, -2.771], [122.159, -2.796], [122.132, -2.803], [122.122, -2.784], [122.125, -2.768]]]
-      }
-    },
-    {
-      "type": "Feature",
-      "properties": {
-        "company_id": "teknik-alum-service",
-        "nama_perusahaan": "PT Teknik Alum Service",
-        "blok": "Blok Buleleng - Torete",
-        "nomor_sk": "540.6/SK.001/DESDM/V/2009",
-        "kecamatan": "Bungku Pesisir",
-        "luas_ha": 1301,
-        "status": "IUP Operasi Produksi",
-        "pemilik": "Riwayat afiliasi Far East Mining Ltd / China Bearing",
-        "tipe_geometri": "Sketsa Ilustratif"
-      },
-      "geometry": {
-        "type": "Polygon",
-        "coordinates": [[[122.172, -2.995], [122.212, -2.998], [122.214, -3.025], [122.178, -3.030], [122.169, -3.012], [122.172, -2.995]]]
-      }
-    },
-    {
-      "type": "Feature",
-      "properties": {
-        "company_id": "ang-and-fang-brother",
-        "nama_perusahaan": "PT Ang and Fang Brother",
-        "blok": "Blok Utama Lalampu",
-        "nomor_sk": "352/1/IUP/PMDN/2022",
-        "kecamatan": "Bahodopi",
-        "luas_ha": 576,
-        "status": "IUP Operasi Produksi",
-        "pemilik": "Ir. Lukmanto Lawy (Dirut), Nicolas Hamdani (Site); saham privat via AHU",
-        "tipe_geometri": "Sketsa Ilustratif"
-      },
-      "geometry": {
-        "type": "Polygon",
-        "coordinates": [[[122.078, -2.785], [122.104, -2.787], [122.105, -2.805], [122.080, -2.807], [122.078, -2.785]]]
-      }
-    },
-    {
-      "type": "Feature",
-      "properties": {
-        "company_id": "ang-and-fang-brother",
-        "nama_perusahaan": "PT Ang and Fang Brother",
-        "blok": "Blok Lalampu Selatan",
-        "nomor_sk": "540.3/SK.002 & SK.004/DESDM/2012",
-        "kecamatan": "Bahodopi",
-        "luas_ha": 199,
-        "status": "IUP Operasi Produksi",
-        "pemilik": "Ir. Lukmanto Lawy (Dirut), Nicolas Hamdani (Site); saham privat via AHU",
-        "tipe_geometri": "Sketsa Ilustratif"
-      },
-      "geometry": {
-        "type": "Polygon",
-        "coordinates": [[[122.108, -2.791], [122.121, -2.793], [122.122, -2.806], [122.109, -2.805], [122.108, -2.791]]]
-      }
-    },
-    {
-      "type": "Feature",
-      "properties": {
-        "company_id": "raihan-catur-putra",
-        "nama_perusahaan": "PT Raihan Catur Putra",
-        "blok": "Blok Torete",
-        "nomor_sk": "540/679/IUP-OP/DPMPTSP/2018",
-        "kecamatan": "Bungku Pesisir",
-        "luas_ha": 688,
-        "status": "IUP OP (Catatan Agraria)",
-        "pemilik": "Belum dipublikasikan terbuka",
-        "tipe_geometri": "Sketsa Ilustratif"
-      },
-      "geometry": {
-        "type": "Polygon",
-        "coordinates": [[[122.226, -2.999], [122.256, -3.001], [122.255, -3.025], [122.228, -3.024], [122.226, -2.999]]]
-      }
-    },
-    {
-      "type": "Feature",
-      "properties": {
-        "company_id": "labota-bahodopi-sorajai",
-        "nama_perusahaan": "PT Labota Bahodopi Sorajai",
-        "blok": "Blok Labota",
-        "nomor_sk": "540/680/IUP-OP/DPMPTSP/2018",
-        "kecamatan": "Bahodopi",
-        "luas_ha": 608,
-        "status": "IUP Operasi Produksi",
-        "pemilik": "Belum dipublikasikan terbuka",
-        "tipe_geometri": "Sketsa Ilustratif"
-      },
-      "geometry": {
-        "type": "Polygon",
-        "coordinates": [[[122.142, -2.847], [122.168, -2.848], [122.169, -2.869], [122.144, -2.868], [122.142, -2.847]]]
-      }
-    },
-    {
-      "type": "Feature",
-      "properties": {
-        "company_id": "industri-tambang-utama",
-        "nama_perusahaan": "PT Industri Tambang Utama",
-        "blok": "Blok Konsesi Morowali",
-        "nomor_sk": "541/SK.002/DESDM/IX/2012",
-        "kecamatan": "Bungku Tengah",
-        "luas_ha": 507,
-        "status": "IUP OP (Riwayat Sengketa/PTUN)",
-        "pemilik": "Belum dipublikasikan terbuka",
-        "tipe_geometri": "Sketsa Ilustratif"
-      },
-      "geometry": {
-        "type": "Polygon",
-        "coordinates": [[[121.984, -2.674], [122.008, -2.675], [122.007, -2.695], [121.984, -2.694], [121.984, -2.674]]]
+        "coordinates": [[[122.212, -3.028], [122.265, -3.03], [122.266, -3.065], [122.22, -3.071], [122.208, -3.05], [122.212, -3.028]]]
       }
     },
     {
       "type": "Feature",
       "properties": {
         "company_id": "bima-cakra-perkasa",
+        "kategori": "EVALUASI_PENINDAKAN",
         "nama_perusahaan": "PT Bima Cakra Perkasa Mineralindo",
         "blok": "Blok Laroenai - Buleleng",
         "nomor_sk": "540.3/SK.007/DESDM/XI/2013",
         "kecamatan": "Bungku Pesisir",
         "luas_ha": 199,
-        "status": "IUP Operasi Produksi",
-        "pemilik": "Afiliasi Tata Bara Utama Group / MAA Group",
+        "status": "9 Truk Kontraktor PT MMP Diamankan Gakkum (Nov 2025)",
         "tipe_geometri": "Sketsa Ilustratif"
       },
       "geometry": {
@@ -279,14 +135,244 @@
     {
       "type": "Feature",
       "properties": {
+        "company_id": "sinar-morokarta-perkasa",
+        "kategori": "DICABUT",
+        "nama_perusahaan": "PT Sinar Morokarta Perkasa",
+        "blok": "Blok Eks Konsesi Morokarta",
+        "nomor_sk": "540.3/SK.011/DESDM/II/2012 (SK Cabut: 20220218-01-90672)",
+        "kecamatan": "Bungku Tengah",
+        "luas_ha": 23000,
+        "status": "IUP DICABUT (18 Feb 2022)",
+        "tipe_geometri": "Sketsa Ilustratif"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[121.79, -2.575], [121.88, -2.58], [121.89, -2.685], [121.795, -2.695], [121.775, -2.635], [121.79, -2.575]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "company_id": "kurnia-degess-raptama",
+        "kategori": "DICABUT",
+        "nama_perusahaan": "PT Kurnia Degess Raptama",
+        "blok": "Blok Salonsa (Witaponda)",
+        "nomor_sk": "540.3/SK.008/DESDM/V/2011 (SK Cabut: 20220218-01-51510)",
+        "kecamatan": "Witaponda",
+        "luas_ha": 6829,
+        "status": "IUP DICABUT (18 Feb 2022)",
+        "tipe_geometri": "Sketsa Ilustratif"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[121.58, -2.212], [121.662, -2.215], [121.668, -2.275], [121.592, -2.288], [121.572, -2.248], [121.58, -2.212]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "company_id": "mandiri-jaya-nickel",
+        "kategori": "DICABUT",
+        "nama_perusahaan": "PT Mandiri Jaya Nickel",
+        "blok": "Blok Eks Konsesi MJN",
+        "nomor_sk": "540.3/SK.017/DESDM/XI/2014 (SK Cabut: 20220218-01-57864)",
+        "kecamatan": "Bahodopi",
+        "luas_ha": 4871,
+        "status": "IUP DICABUT (18 Feb 2022)",
+        "tipe_geometri": "Sketsa Ilustratif"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[121.942, -2.792], [122.008, -2.796], [122.012, -2.852], [121.948, -2.86], [121.942, -2.792]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "company_id": "sulawesi-resources",
+        "kategori": "DICABUT",
+        "nama_perusahaan": "PT Sulawesi Resources",
+        "blok": "Blok Bahomoahi - Ululere - Bahomotefe",
+        "nomor_sk": "540.3/SK.001/DESDM/X/2012 (SK Cabut: 20220218-01-46128)",
+        "kecamatan": "Bungku Timur",
+        "luas_ha": 1444,
+        "status": "IUP DICABUT (18 Feb 2022)",
+        "tipe_geometri": "Sketsa Ilustratif"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[121.964, -2.638], [122.008, -2.64], [122.008, -2.675], [121.965, -2.674], [121.964, -2.638]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "ilegal-bmu-luar-iup",
+        "kategori": "ILEGAL_LUAR_IUP",
+        "nama_perusahaan": "Bukaan Tambang Luar IUP & Tanpa PPKH (Kasus PT BMU)",
+        "kecamatan": "Bungku Pesisir",
+        "luas_ha": 62.15,
+        "rincian": "15,94 ha luar IUP + 46,03 ha dalam IUP tanpa PPKH",
+        "status": "DISEGEL SATGAS PKH (Nov 2025)",
+        "tipe_geometri": "Sketsa Zona Penindakan"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[122.206, -3.062], [122.222, -3.063], [122.221, -3.074], [122.205, -3.073], [122.206, -3.062]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "ilegal-kontraktor-jja-hgi",
+        "kategori": "ILEGAL_HPT",
+        "nama_perusahaan": "Operasi Truk Nikel PT JJA & PT HGI di HPT Morowali",
+        "kecamatan": "Bungku Pesisir",
+        "luas_ha": 15.94,
+        "rincian": "11 truk PT JJA + 9 truk PT HGI diamankan Gakkum Kemenhut",
+        "status": "20 TRUK DISITA (Okt-Nov 2025)",
+        "tipe_geometri": "Sketsa Zona Penindakan"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[122.192, -3.053], [122.204, -3.054], [122.203, -3.063], [122.191, -3.062], [122.192, -3.053]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "ilegal-kontraktor-mmp-bcpm",
+        "kategori": "ILEGAL_HPT",
+        "nama_perusahaan": "Operasi Truk Nikel Kontraktor PT MMP (terkait PT BCPM)",
+        "kecamatan": "Bungku Pesisir",
+        "luas_ha": 12.0,
+        "rincian": "9 truk bermuatan ore nikel diamankan Gakkum Kemenhut",
+        "status": "9 TRUK DISITA (Nov 2025)",
+        "tipe_geometri": "Sketsa Zona Penindakan"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[122.283, -3.047], [122.293, -3.048], [122.292, -3.055], [122.282, -3.054], [122.283, -3.047]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "ilegal-dsmi-ppkh",
+        "kategori": "ILEGAL_PPKH",
+        "nama_perusahaan": "Temuan Bukaan Kawasan Hutan Tanpa PPKH (Kasus PT DSMI)",
+        "kecamatan": "Bahodopi",
+        "luas_ha": 35.0,
+        "rincian": "Daftar penertiban Satgas PKH (2025)",
+        "status": "VERIFIKASI SATGAS PKH",
+        "tipe_geometri": "Sketsa Zona Penindakan"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[122.088, -2.728], [122.102, -2.729], [122.101, -2.742], [122.087, -2.741], [122.088, -2.728]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "company_id": "oddell-indonesia",
+        "kategori": "RESMI_IUP_OP",
+        "nama_perusahaan": "PT Oddell Indonesia",
+        "blok": "Blok Konsesi Oddell",
+        "nomor_sk": "540.3/SK.020/DESDM/IV/2010",
+        "kecamatan": "Bungku Tengah",
+        "luas_ha": 3050,
+        "status": "IUP Operasi Produksi",
+        "tipe_geometri": "Sketsa Ilustratif"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[121.885, -2.575], [121.945, -2.58], [121.948, -2.625], [121.898, -2.635], [121.878, -2.612], [121.885, -2.575]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "company_id": "teknik-alum-service",
+        "kategori": "RESMI_IUP_OP",
+        "nama_perusahaan": "PT Teknik Alum Service",
+        "blok": "Blok Buleleng - Torete",
+        "nomor_sk": "540.6/SK.001/DESDM/V/2009",
+        "kecamatan": "Bungku Pesisir",
+        "luas_ha": 1301,
+        "status": "IUP Operasi Produksi",
+        "tipe_geometri": "Sketsa Ilustratif"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[122.172, -2.995], [122.212, -2.998], [122.214, -3.025], [122.178, -3.03], [122.169, -3.012], [122.172, -2.995]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "company_id": "ang-and-fang-brother",
+        "kategori": "RESMI_IUP_OP",
+        "nama_perusahaan": "PT Ang and Fang Brother",
+        "blok": "Blok Utama Lalampu",
+        "nomor_sk": "352/1/IUP/PMDN/2022",
+        "kecamatan": "Bahodopi",
+        "luas_ha": 576,
+        "status": "IUP Operasi Produksi",
+        "tipe_geometri": "Sketsa Ilustratif"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[122.078, -2.785], [122.104, -2.787], [122.105, -2.805], [122.08, -2.807], [122.078, -2.785]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "company_id": "ang-and-fang-brother",
+        "kategori": "RESMI_IUP_OP",
+        "nama_perusahaan": "PT Ang and Fang Brother",
+        "blok": "Blok Lalampu Selatan",
+        "nomor_sk": "540.3/SK.002 & SK.004/DESDM/2012",
+        "kecamatan": "Bahodopi",
+        "luas_ha": 199,
+        "status": "IUP Operasi Produksi",
+        "tipe_geometri": "Sketsa Ilustratif"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[122.108, -2.791], [122.121, -2.793], [122.122, -2.806], [122.109, -2.805], [122.108, -2.791]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "company_id": "labota-bahodopi-sorajai",
+        "kategori": "RESMI_IUP_OP",
+        "nama_perusahaan": "PT Labota Bahodopi Sorajai",
+        "blok": "Blok Labota",
+        "nomor_sk": "540/680/IUP-OP/DPMPTSP/2018",
+        "kecamatan": "Bahodopi",
+        "luas_ha": 608,
+        "status": "IUP Operasi Produksi",
+        "tipe_geometri": "Sketsa Ilustratif"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[122.142, -2.847], [122.168, -2.848], [122.169, -2.869], [122.144, -2.868], [122.142, -2.847]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
         "company_id": "pam-mineral",
+        "kategori": "RESMI_IUP_OP",
         "nama_perusahaan": "PT PAM Mineral Tbk",
         "blok": "Blok BCL, Raisa, Kartini, Tiara & Syahrini",
         "nomor_sk": "540.3/SK.004/DESDM/II/2012",
         "kecamatan": "Bungku Pesisir",
         "luas_ha": 198,
         "status": "IUP Operasi Produksi",
-        "pemilik": "PT Pam Metallindo (~45%), PT Artha Perdana (~34.3%), Publik BEI/NICL (~20.7%)",
         "tipe_geometri": "Sketsa Ilustratif"
       },
       "geometry": {
@@ -298,18 +384,126 @@
       "type": "Feature",
       "properties": {
         "company_id": "mineral-morowali-indonesia",
+        "kategori": "RESMI_IUP_OP",
         "nama_perusahaan": "PT Mineral Morowali Indonesia",
         "blok": "Blok Bahoruru - Sakita",
-        "nomor_sk": "Arsip IUP OP Bungku Tengah",
+        "nomor_sk": "188.4.45/KEP.0262/DESDM/2014",
         "kecamatan": "Bungku Tengah",
         "luas_ha": 154,
         "status": "IUP Operasi Produksi",
-        "pemilik": "Swasta lokal (verifikasi AHU)",
         "tipe_geometri": "Sketsa Ilustratif"
       },
       "geometry": {
         "type": "Polygon",
         "coordinates": [[[121.951, -2.551], [121.965, -2.552], [121.964, -2.564], [121.952, -2.564], [121.951, -2.551]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "company_id": "mulai-dari-indonesia",
+        "kategori": "EVALUASI",
+        "nama_perusahaan": "PT Mulai Dari Indonesia",
+        "blok": "Blok Perbatasan Bahodopi - Bungku Pesisir",
+        "nomor_sk": "Terdaftar di MODI",
+        "kecamatan": "Bahodopi & Bungku Pesisir",
+        "luas_ha": 3147,
+        "status": "IUP OP (Evaluasi ESDM)",
+        "tipe_geometri": "Sketsa Ilustratif"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[122.075, -2.885], [122.132, -2.89], [122.142, -2.922], [122.105, -2.942], [122.068, -2.93], [122.075, -2.885]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "company_id": "graha-mining-utama",
+        "kategori": "EVALUASI",
+        "nama_perusahaan": "PT Graha Mining Utama",
+        "blok": "Blok Siumbatu",
+        "nomor_sk": "252/1/IUP/PMDN/2022",
+        "kecamatan": "Bahodopi",
+        "luas_ha": 1102,
+        "status": "IUP OP (Sorotan DAS)",
+        "tipe_geometri": "Sketsa Ilustratif"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[122.125, -2.768], [122.156, -2.771], [122.159, -2.796], [122.132, -2.803], [122.122, -2.784], [122.125, -2.768]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "company_id": "raihan-catur-putra",
+        "kategori": "EVALUASI",
+        "nama_perusahaan": "PT Raihan Catur Putra",
+        "blok": "Blok Torete",
+        "nomor_sk": "540/679/IUP-OP/DPMPTSP/2018",
+        "kecamatan": "Bungku Pesisir",
+        "luas_ha": 688,
+        "status": "IUP OP (Catatan Agraria / HPT)",
+        "tipe_geometri": "Sketsa Ilustratif"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[122.226, -2.999], [122.256, -3.001], [122.255, -3.025], [122.228, -3.024], [122.226, -2.999]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "company_id": "industri-tambang-utama",
+        "kategori": "EVALUASI",
+        "nama_perusahaan": "PT Industri Tambang Utama",
+        "blok": "Blok Konsesi Morowali",
+        "nomor_sk": "541/SK.002/DESDM/IX/2012",
+        "kecamatan": "Bungku Tengah",
+        "luas_ha": 507,
+        "status": "IUP OP (Riwayat Sengketa/PTUN)",
+        "tipe_geometri": "Sketsa Ilustratif"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[121.984, -2.674], [122.008, -2.675], [122.007, -2.695], [121.984, -2.694], [121.984, -2.674]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "company_id": "pt-cocoman",
+        "kategori": "EVALUASI_PENYIDIKAN",
+        "nama_perusahaan": "PT Cocoman",
+        "blok": "Blok Korololama - Korololaki",
+        "nomor_sk": "540/691/DISESDM-G.ST/2016",
+        "kecamatan": "Petasia (Morut)",
+        "luas_ha": 190,
+        "status": "Penyidikan Kejati Sulteng (Apr 2026) - Dugaan Tanpa RKAB",
+        "tipe_geometri": "Sketsa Ilustratif"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[121.338, -2.005], [121.353, -2.006], [121.352, -2.019], [121.338, -2.018], [121.338, -2.005]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "company_id": "gema-ripah-pratama",
+        "kategori": "EVALUASI_KONSERVASI",
+        "nama_perusahaan": "PT Gema Ripah Pratama",
+        "blok": "Blok Perbatasan Cagar Alam",
+        "nomor_sk": "Terdaftar di arsip DESDM",
+        "kecamatan": "Petasia (Morut)",
+        "luas_ha": 145,
+        "status": "Sorotan BKSDA / Cagar Alam Morowali",
+        "tipe_geometri": "Sketsa Ilustratif"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[121.418, -1.962], [121.432, -1.963], [121.431, -1.974], [121.418, -1.973], [121.418, -1.962]]]
       }
     }
   ]
