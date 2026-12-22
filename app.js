@@ -462,7 +462,7 @@
         const polyBoxW = cardW - 24;
         const polyBoxH = 88;
 
-        const projected = projectMultiPolygonsToBox(c.daftarIup || [], polyBoxX, polyBoxY, polyBoxW, polyBoxH, 10);
+        const projected = projectMultiPolygonsToBox(c.daftarIup || [], polyBoxX, polyBoxY + 14, polyBoxW, polyBoxH - 16, 8);
         const polysMarkup = projected
           .map(
             (p) => `
@@ -805,7 +805,9 @@
     const modal = document.getElementById("detailModal");
     const badge = document.getElementById("detailModalBadge");
     badge.className = `badge ${badgeClass(c.statusTag)}`;
-    badge.textContent = `${badgeLabel(c.statusTag)} · ${c.statusCnc || ""}`;
+    const baseLabel = badgeLabel(c.statusTag);
+    const cncExtra = c.statusCnc && !c.statusCnc.toLowerCase().includes(baseLabel.toLowerCase()) ? ` · ${c.statusCnc}` : "";
+    badge.textContent = `${baseLabel}${cncExtra}`;
     document.getElementById("detailModalTitle").textContent = c.nama;
     document.getElementById("detailModalSub").textContent = `${c.lokasiLengkap} · Kantor: ${c.kantorPusat || "-"}`;
 
