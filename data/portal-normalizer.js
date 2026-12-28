@@ -242,6 +242,9 @@
   for (const z of rawZones) {
     const reg = normalizeRegency(z.kabupaten);
     const comm = mapLegacyCommodityToGroup(z);
+    const yrMatch = String(z.tanggal || z.statusVerifikasi || "").match(/(20\d{2})/);
+    const detectedYear = yrMatch ? Number(yrMatch[1]) : 2024;
+    const polyRing = Array.isArray(z.polygon) && z.polygon.length >= 3 ? z.polygon : null;
     if (z.jenisKasus === "verifikasi_satelit") {
       observations.push({
         id: z.id,
@@ -254,11 +257,14 @@
         location: z.lokasi,
         observation_status: "belum_diverifikasi",
         observationStatus: "belum_diverifikasi",
-        satelliteSource: "Sentinel-2 Cloudless (EOX 2016–2025) & Copernicus STAC",
+        satelliteSource: "Sentinel-2 Cloudless (EOX 2018–2025) & Esri Wayback (2014–2026)",
         methodNotes: z.modus || z.rincianLuas || "",
         confidenceLevel: "sedang",
         lat: z.center[0],
         lng: z.center[1],
+        polygon: polyRing,
+        detectedYear,
+        reportedAreaHa: z.luasHa || null,
         source_id: "satellite_observation_reference",
         source_url: z.sumberUrl || "https://browser.dataspace.copernicus.eu",
         source_updated_at: "2026-01-01",
@@ -298,10 +304,12 @@
         observasi_satelit: "perlu_verifikasi_lapangan",
         enforcementStatus: z.statusVerifikasi || "Rilis Resmi",
         actionDate: z.tanggal || "Tidak tercatat",
+        detectedYear,
         legalBasis: z.dasarHukum || "",
         summary: z.modus || "",
         lat: z.center[0],
         lng: z.center[1],
+        polygon: polyRing,
         // 9 Metadata Sumber & Kualitas Wajib + Referensi Dokumen Resmi
         source_id: "official_enforcement_release",
         source_url: z.sumberUrl || "https://www.kejaksaan.go.id",

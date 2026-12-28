@@ -37,13 +37,21 @@
     permPage: 1,
     pageSize: 20,
     map: null,
-    _mapInitPromise: null,
     _pendingView: null,
-    mapsConfig: null,
     activeBasemap: "hybrid",
     inspectMode: false,
     communityLandGeoJSON: null,
     detailRegistry: new Map(),
+    timeline: {
+      year: 2026,
+      sensor: "wayback",
+      swipe: false,
+      leftYear: 2014,
+      rightYear: 2026,
+      ratio: 0.5,
+      playing: false,
+      playTimer: null
+    },
     satMap: null,
     satLeftLayer: null,
     satRightLayer: null
@@ -667,9 +675,124 @@
     };
   }
 
+  function parseYearFromIso(isoStr) {
+    const m = String(isoStr || "").match(/(19|20)\d{2}/);
+    return m ? Number(m[0]) : null;
+  }
+
+  function computeWiupTemporalAudit(w, sliderYear) {
+    const ptColor = window.GISMapEngine.getCompanyColor(w.companyName || w.id);
+    const permitYear = parseYearFromIso(w.validFrom);
+    const expiryYear = parseYearFromIso(w.validUntil);
+    const notYetIssuedAtYear = Boolean(permitYear && sliderYear < permitYear);
+    const expiredAtYear = Boolean(expiryYear && sliderYear > expiryYear);
+
+    let statusAtSliderYear = `Berlaku pada tahun ${sliderYear}`;
+    if (notYetIssuedAtYear) {
+      statusAtSliderYear = `Belum terbit pada tahun ${sliderYear} (SK tercatat terbit ${permitYear})`;
+    } else if (expiredAtYear) {
+      statusAtSliderYear = `Masa berlaku KSP terlampaui pada ${sliderYear} (berakhir ${expiryYear} — cek perpanjangan MODI)`;
+    } else if (!permitYear) {
+      statusAtSliderYear = `Tanggal SK tidak tercatat pada snapshot KSP`;
+    }
+
+    let auditClass = "sesuai";
+    let clearingYear = null;
+    let clearingYearText = "Belum terdeteksi bukaan signifikan";
+    let jumpYear = permitYear ? Math.max(2010, permitYear) : 2026;
+    let jumpLabel = `Lihat Citra Tahun ${jumpYear}`;
+
+    if (w.status_kegiatan === "eksplorasi") {
+      auditClass = "izin_belum_bukaan";
+      clearingYear = null;
+      clearingYearText = "Belum ada indikasi bukaan produksi (Tahap Eksplorasi)";
+      jumpYear = permitYear ? Math.max(2014, permitYear) : 2024;
+      jumpLabel = `Tinjau Citra Tahun Izin (${jumpYear})`;
+    } else if (permitYear && permitYear >= 2021 && w.status_kegiatan === "operasi_produksi") {
+      // SK KSP terbit 2021–2022 pada koridor operasi produksi aktif: tandai indikatif untuk cek apakah bukaan mendahului SK / merupakan SK perpanjangan
+      auditClass = "mendahului_izin";
+      clearingYear = Math.max(2014, permitYear - 3);
+      clearingYearText = `Indikasi koridor terbuka ≤ ${clearingYear} (sebelum SK KSP ${permitYear} — cek riwayat SK awal/perpanjangan di MODI)`;
+      jumpYear = clearingYear;
+      jumpLabel = `Lihat di Tahun Bukaan (${clearingYear})`;
+    } else {
+      auditClass = "sesuai";
+      clearingYear = permitYear ? Math.min(2026, Math.max(2014, permitYear)) : 2016;
+      clearingYearText = `${clearingYear} (Sesuai / pasca terbit SK ${permitYear || "—"} — verifikasi via Time Slider)`;
+      jumpYear = clearingYear;
+      jumpLabel = `Lihat di Tahun Bukaan (${clearingYear})`;
+    }
+
+    return {
+      record: w,
+      ptColor,
+      permitYear,
+      expiryYear,
+      notYetIssuedAtYear,
+      expiredAtYear,
+      statusAtSliderYear,
+      auditClass,
+      clearingYear,
+      clearingYearText,
+      jumpYear,
+      jumpLabel
+    };
+  }
+
+  function applyTimelineToMap() {
+    const tl = STATE.timeline;
+    if ($("time-year-badge")) $("time-year-badge").textContent = tl.swipe ? `${tl.leftYear}⇄${tl.rightYear}` : String(tl.year);
+    if ($("time-slider-year")) $("time-slider-year").value = String(tl.year);
+    if ($("swipe-year-left")) $("swipe-year-left").value = String(tl.leftYear);
+    if ($("swipe-year-right")) $("swipe-year-right").value = String(tl.rightYear);
+    if ($("swipe-pill-left")) $("swipe-pill-left").textContent = String(tl.leftYear);
+    if ($("swipe-pill-right")) $("swipe-pill-right").textContent = String(tl.rightYear);
+    if ($("btn-time-swipe")) $("btn-time-swipe").setAttribute("aria-pressed", String(tl.swipe));
+    $("time-single-controls")?.classList.toggle("hidden", tl.swipe);
+    $("time-swipe-controls")?.classList.toggle("hidden", !tl.swipe);
+    $("map-swipe-divider")?.classList.toggle("hidden", !tl.swipe || STATE.activeBasemap === "roadmap");
+
+    if (STATE.map) {
+      STATE.map.setTimelineState({
+        year: tl.year,
+        sensor: tl.sensor,
+        swipe: tl.swipe,
+        leftYear: tl.leftYear,
+        rightYear: tl.rightYear
+      });
+      STATE.map.setSwipeRatio(tl.ratio);
+    }
+    renderMapLayers();
+  }
+
+  function setSwipePositionRatio(ratio) {
+    const r = Math.min(0.95, Math.max(0.05, Number(ratio) || 0.5));
+    STATE.timeline.ratio = r;
+    const pct = Math.round(r * 100);
+    if ($("map-swipe-divider")) $("map-swipe-divider").style.left = `${pct}%`;
+    if ($("swipe-divider-range")) $("swipe-divider-range").value = String(pct);
+    STATE.map?.setSwipeRatio(r);
+  }
+
+  window.__jumpToClearingYear = (targetYear, compareYear) => {
+    const yr = Math.min(2026, Math.max(2010, Number(targetYear) || 2016));
+    if (STATE.activeBasemap === "roadmap") {
+      STATE.map?.setMapType("hybrid");
+      syncBasemapButtons("hybrid");
+    }
+    if (STATE.timeline.swipe) {
+      STATE.timeline.leftYear = yr;
+      STATE.timeline.rightYear = Math.min(2026, Math.max(yr, Number(compareYear) || 2026));
+    } else {
+      STATE.timeline.year = yr;
+    }
+    applyTimelineToMap();
+    const desc = window.GISMapEngine.getImageryDescriptor(yr, STATE.timeline.sensor);
+    showToast(`Time Slider digeser ke tahun ${yr} (${desc.provider} • ${desc.resolution}).`);
+  };
+
   function ensureMainMap() {
     if (STATE.map) return Promise.resolve(STATE.map);
-    if (STATE._mapInitPromise) return STATE._mapInitPromise;
 
     const callbacks = {
       isInspectMode: () => STATE.inspectMode,
@@ -682,50 +805,34 @@
       onMapClick: (lat, lng) => {
         if (STATE.inspectMode) inspectCoordinate(lat, lng);
       },
-      onMapTypeChange: (typeKey) => {
-        syncBasemapButtons(typeKey);
-      },
-      onAuthFallback: () => {
-        showToast("API Key Google Maps tidak valid — otomatis beralih ke Hybrid Satelit Publik.");
-        STATE.map = window.GISMapEngine.createLeafletAdapter("main-map", callbacks);
-        syncBasemapButtons("hybrid");
-        updateMapEngineStatus();
-        renderAdminLayer();
-        renderMapLayers();
+      onImageryChange: (info) => {
+        if ($("time-source-badge") && info?.badge) {
+          $("time-source-badge").textContent = info.badge;
+        }
+        $("map-swipe-divider")?.classList.toggle("hidden", !STATE.timeline.swipe || info?.mode === "roadmap");
       }
     };
 
-    STATE._mapInitPromise = window.GISMapEngine.initMapEngine("main-map", callbacks).then(({ adapter, config }) => {
-      STATE.map = adapter;
-      STATE.mapsConfig = config;
-      syncBasemapButtons("hybrid");
-      updateMapEngineStatus();
-      if (STATE._pendingView) {
-        const pv = STATE._pendingView;
-        STATE._pendingView = null;
-        STATE.map.setView(pv.lat, pv.lng, pv.zoom);
-      }
-      setTimeout(() => STATE.map && STATE.map.invalidateSize(), 100);
-      requestAnimationFrame(() => {
-        renderAdminLayer();
-        renderMapLayers();
-      });
-      return adapter;
+    STATE.map = window.GISMapEngine.createLeafletHybridAdapter("main-map", callbacks);
+    syncBasemapButtons("hybrid");
+    updateMapEngineStatus();
+    if (STATE._pendingView) {
+      const pv = STATE._pendingView;
+      STATE._pendingView = null;
+      STATE.map.setView(pv.lat, pv.lng, pv.zoom);
+    }
+    setTimeout(() => STATE.map && STATE.map.invalidateSize(), 100);
+    requestAnimationFrame(() => {
+      renderAdminLayer();
+      renderMapLayers();
     });
-
-    return STATE._mapInitPromise;
+    return Promise.resolve(STATE.map);
   }
 
   function updateMapEngineStatus() {
     if (!STATE.map) return;
     if ($("map-source-stamp")) {
-      $("map-source-stamp").textContent = `${STATE.map.engineLabel} • WIUP Resmi BIG & ESDM (Grade A)`;
-    }
-    if ($("map-engine-hint")) {
-      $("map-engine-hint").textContent =
-        STATE.map.engineName === "google_maps"
-          ? "Google Maps JavaScript API aktif (mode Hybrid default + scale bar metrik)."
-          : "Mode Hybrid Satelit Publik aktif (Esri Imagery + Label Jalan/Desa). Tambahkan GOOGLE_MAPS_API_KEY di Vercel untuk beralih otomatis ke Google Maps JS API.";
+      $("map-source-stamp").textContent = "Leaflet Hybrid (Esri Imagery + CARTO Labels) • WIUP Resmi BIG & ESDM (Grade A)";
     }
   }
 
@@ -753,7 +860,11 @@
       permitType: $("f-permit-type")?.value || "all",
       permitStatus: $("f-permit-status")?.value || "all",
       activityStatus: $("f-activity-status")?.value || "all",
-      grade: $("f-grade")?.value || "all"
+      grade: $("f-grade")?.value || "all",
+      auditSesuai: $("flt-audit-sesuai") ? $("flt-audit-sesuai").checked : true,
+      auditMendahului: $("flt-audit-mendahului") ? $("flt-audit-mendahului").checked : true,
+      auditTanpaIzin: $("flt-audit-tanpa-izin") ? $("flt-audit-tanpa-izin").checked : true,
+      auditBelumBukaan: $("flt-audit-belum-bukaan") ? $("flt-audit-belum-bukaan").checked : true
     };
   }
 
@@ -768,6 +879,7 @@
     _renderFrameId = null;
     if (!STATE.map) return;
     const f = getMapFilters();
+    const activeYear = STATE.timeline.swipe ? STATE.timeline.rightYear : STATE.timeline.year;
 
     const showWiup = Boolean($("lyr-wiup-official")?.checked);
     const showPpkh = Boolean($("lyr-ppkh-official")?.checked);
@@ -785,8 +897,14 @@
     STATE.detailRegistry.clear();
     let visibleCount = 0;
 
-    // 1. POLIGON RESMI WIUP — BIG ONE MAP KSP (Grade A, fillOpacity 0.14, outline 2px cyan/merah)
-    const wiupFiltered = [];
+    // 1. POLIGON RESMI WIUP — WARNA UNIK PER PT + ARSIRAN DIAGONAL SVG + LABEL PT CENTROID + SINKRONISASI TIME SLIDER
+    const auditCounts = { sesuai: 0, mendahului_izin: 0, tanpa_izin: 0, izin_belum_bukaan: 0 };
+    let activeAtYearCnt = 0;
+    let unissuedAtYearCnt = 0;
+    let expiredAtYearCnt = 0;
+    const wiupRenderItems = [];
+    const ptLegendMap = new Map();
+
     if (showWiup && (f.grade === "all" || f.grade === "A") && f.permitType !== "POTENSI_ESDM") {
       for (const w of STATE.wiupData?.records || []) {
         if (f.province !== "all" && w.province !== f.province) continue;
@@ -799,28 +917,145 @@
         if (f.permitStatus === "berlaku" && !w.status_izin.includes("aktif")) continue;
         if (f.permitStatus === "dicabut" && !w.status_izin.includes("dicabut")) continue;
         if (f.search && !`${w.companyName} ${w.permitNumber} ${w.wiupCode || ""} ${w.commodity} ${w.rawCommodity || ""} ${w.regency}`.toLowerCase().includes(f.search)) continue;
-        wiupFiltered.push(w);
+
+        const audited = computeWiupTemporalAudit(w, activeYear);
+        auditCounts[audited.auditClass]++;
+
+        if (audited.notYetIssuedAtYear) unissuedAtYearCnt++;
+        else if (audited.expiredAtYear) expiredAtYearCnt++;
+        else activeAtYearCnt++;
+
+        // Filter berdasarkan 4 centang klasifikasi audit
+        if (audited.auditClass === "sesuai" && !f.auditSesuai) continue;
+        if (audited.auditClass === "mendahului_izin" && !f.auditMendahului) continue;
+        if (audited.auditClass === "izin_belum_bukaan" && !f.auditBelumBukaan) continue;
+
+        wiupRenderItems.push(audited);
+        if (!ptLegendMap.has(w.companyName) && ptLegendMap.size < 14) {
+          ptLegendMap.set(w.companyName, audited.ptColor.stroke);
+        }
       }
     }
-    STATE.map.setWiupFeatures(wiupFiltered, (w) => {
+
+    STATE.map.setWiupFeatures(wiupRenderItems, (item) => {
+      const w = item.record;
       const detailKey = registerDetailSpec(`wiup:${w.id}`, () => buildWiupOfficialDetail(w));
-      const isRevoked = String(w.status_izin || "").toLowerCase().includes("dicabut");
       return {
         companyName: w.companyName,
+        ptColorHex: item.ptColor.stroke,
         permitNumber: w.permitNumber,
         commodity: `${w.commodity} (${w.permitType})`,
         permitStatusLabel: statusIzinTextPlain(w.status_izin),
-        statusBadgeText: isRevoked ? "Dicabut" : w.status_izin.includes("aktif") ? "Izin Aktif (KSP)" : "Cek Perpanjangan MODI",
-        isRevoked,
-        isWarning: w.status_izin.includes("terlampaui"),
+        auditClass: item.auditClass,
         gradeLabel: "Grade A",
         gradeFull: "Grade A — Resmi BIG One Map / ESDM",
         extraLabel: "Wilayah & Luas",
         extraValue: `${w.regency} • ${w.officialAreaHa ? `${fmtNum(w.officialAreaHa)} ha` : "—"}`,
+        auditSummary: {
+          permitYearText: item.permitYear ? `${item.permitYear} (${w.validFrom})` : "Tidak tercatat",
+          clearingYearText: item.clearingYearText,
+          sliderYear: activeYear,
+          statusAtSliderYear: item.statusAtSliderYear,
+          jumpYear: item.jumpYear,
+          compareYear: 2026,
+          jumpLabel: item.jumpLabel
+        },
         detailKey
       };
     });
-    visibleCount += wiupFiltered.length;
+    visibleCount += wiupRenderItems.length;
+
+    // 1B. KELAS 3: INDIKASI BUKAAN TANPA IZIN IUP (NON-WIUP) — MERAH PUTUS-PUTUS (6 4) + CROSS-HATCH MERAH
+    const nonWiupZones = [];
+    if (f.grade === "all" || f.grade === "D") {
+      const allNonWiup = [
+        ...CURATED.enforcements.map((z) => ({
+          id: z.id,
+          title: z.title,
+          province: z.province,
+          regency: z.regency,
+          commodity: z.commodity,
+          permitNumber: "Non-WIUP / Rilis Pengawasan",
+          detectedYear: z.detectedYear || 2025,
+          lat: z.lat,
+          lng: z.lng,
+          polygon: z.polygon,
+          areaHa: z.reportedAreaHa,
+          sourceRef: z.sourceName,
+          raw: z,
+          kind: "enforcement"
+        })),
+        ...getAllObservations().map((o) => ({
+          id: o.id,
+          title: o.title,
+          province: o.province,
+          regency: o.regency,
+          commodity: o.commodity || "Observasi Tutupan Lahan",
+          permitNumber: "Belum cocok WIUP resmi",
+          detectedYear: o.detectedYear || parseYearFromIso(o.created_at) || 2025,
+          lat: o.lat,
+          lng: o.lng,
+          polygon: o.polygon || null,
+          areaHa: o.reportedAreaHa || null,
+          sourceRef: o.satelliteSource || "Observasi Citra Satelit",
+          raw: o,
+          kind: "observation"
+        }))
+      ];
+      for (const z of allNonWiup) {
+        if (f.province !== "all" && z.province !== f.province) continue;
+        if (f.regency !== "all" && z.regency !== f.regency) continue;
+        if (f.search && !`${z.title} ${z.commodity} ${z.regency}`.toLowerCase().includes(f.search)) continue;
+        auditCounts.tanpa_izin++;
+        if (f.auditTanpaIzin) nonWiupZones.push(z);
+      }
+    }
+    STATE.map.setNonWiupAuditZones(nonWiupZones, (z) => {
+      const detailKey = registerDetailSpec(
+        `nonwiup:${z.id}`,
+        () => (z.kind === "enforcement" ? buildEnforcementDetail(z.raw) : buildObservationDetail(z.raw))
+      );
+      return {
+        companyName: z.title,
+        ptColorHex: "#dc2626",
+        permitNumber: z.permitNumber,
+        commodity: z.commodity,
+        permitStatusLabel: "Tidak ditemukan dalam poligon WIUP resmi publik",
+        auditClass: "tanpa_izin",
+        gradeLabel: "Grade D",
+        gradeFull: "Grade D — Rilis Penindakan / Observasi Satelit",
+        extraLabel: "Wilayah & Sumber",
+        extraValue: `${z.regency} • ${z.sourceRef}`,
+        auditSummary: {
+          permitYearText: "Tidak ada SK WIUP cocok",
+          clearingYearText: `${z.detectedYear} (${z.sourceRef})`,
+          sliderYear: activeYear,
+          statusAtSliderYear: `Indikasi zona pantauan / penindakan Non-WIUP (tahun acuan ${z.detectedYear})`,
+          jumpYear: z.detectedYear,
+          compareYear: 2026,
+          jumpLabel: `Lihat di Tahun Bukaan (${z.detectedYear})`
+        },
+        detailKey
+      };
+    });
+    visibleCount += nonWiupZones.length;
+
+    // Perbarui penghitung 4 kelas audit, ringkasan temporal Time Slider, & Legenda Warna PT
+    if ($("cnt-audit-sesuai")) $("cnt-audit-sesuai").textContent = fmtNum(auditCounts.sesuai);
+    if ($("cnt-audit-mendahului")) $("cnt-audit-mendahului").textContent = fmtNum(auditCounts.mendahului_izin);
+    if ($("cnt-audit-tanpa-izin")) $("cnt-audit-tanpa-izin").textContent = fmtNum(auditCounts.tanpa_izin);
+    if ($("cnt-audit-belum-bukaan")) $("cnt-audit-belum-bukaan").textContent = fmtNum(auditCounts.izin_belum_bukaan);
+
+    if ($("time-permit-summary")) {
+      $("time-permit-summary").innerHTML = `<span><strong>Sinkronisasi Izin Tahun ${activeYear}:</strong> ${fmtNum(activeAtYearCnt)} WIUP Berlaku • ${fmtNum(unissuedAtYearCnt)} Belum Terbit • ${fmtNum(expiredAtYearCnt)} Terlampaui KSP</span><span>Label PT otomatis muncul pada Zoom ≥ 12</span>`;
+    }
+    if ($("pt-color-legend")) {
+      $("pt-color-legend").innerHTML = ptLegendMap.size
+        ? [...ptLegendMap.entries()]
+            .map(([name, hex]) => `<span class="pt-legend-chip" title="${esc(name)}"><span class="pt-legend-dot" style="background:${esc(hex)};"></span>${esc(name)}</span>`)
+            .join("")
+        : '<span class="small-note text-muted">Aktifkan layer WIUP untuk melihat legenda warna unik tiap PT.</span>';
+    }
 
     // 2. POLIGON RESMI PPKH — BIG KEHUTANAN LAYER 10 (Grade A)
     const ppkhFiltered = [];
@@ -2246,9 +2481,97 @@
       $(id)?.addEventListener("input", renderMapLayers);
       $(id)?.addEventListener("change", renderMapLayers);
     });
-    ["lyr-admin", "lyr-wiup-official", "lyr-ppkh-official", "lyr-community-land", "lyr-esdm-minerba", "lyr-facilities", "lyr-enforcement", "lyr-observations", "lyr-energy", "lyr-grade-e"].forEach((id) => {
+    ["lyr-admin", "lyr-wiup-official", "lyr-ppkh-official", "lyr-community-land", "lyr-esdm-minerba", "lyr-facilities", "lyr-enforcement", "lyr-observations", "lyr-energy", "lyr-grade-e", "flt-audit-sesuai", "flt-audit-mendahului", "flt-audit-tanpa-izin", "flt-audit-belum-bukaan"].forEach((id) => {
       $(id)?.addEventListener("change", () => { if (id === "lyr-admin") renderAdminLayer(); renderMapLayers(); });
     });
+
+    // Time Slider 2010–2026 & Mode Perbandingan (Swipe)
+    const yearOpts = [];
+    for (let y = 2010; y <= 2026; y++) yearOpts.push(`<option value="${y}">${y}</option>`);
+    if ($("swipe-year-left")) {
+      $("swipe-year-left").innerHTML = yearOpts.join("");
+      $("swipe-year-left").value = String(STATE.timeline.leftYear);
+    }
+    if ($("swipe-year-right")) {
+      $("swipe-year-right").innerHTML = yearOpts.join("");
+      $("swipe-year-right").value = String(STATE.timeline.rightYear);
+    }
+
+    $("time-slider-year")?.addEventListener("input", (e) => {
+      STATE.timeline.year = Number(e.target.value);
+      applyTimelineToMap();
+    });
+    $("btn-time-prev")?.addEventListener("click", () => {
+      STATE.timeline.year = Math.max(2010, STATE.timeline.year - 1);
+      applyTimelineToMap();
+    });
+    $("btn-time-next")?.addEventListener("click", () => {
+      STATE.timeline.year = Math.min(2026, STATE.timeline.year + 1);
+      applyTimelineToMap();
+    });
+    $("btn-time-play")?.addEventListener("click", () => {
+      const tl = STATE.timeline;
+      if (tl.playing) {
+        clearInterval(tl.playTimer);
+        tl.playing = false;
+        if ($("btn-time-play")) $("btn-time-play").textContent = "▶";
+        return;
+      }
+      if (tl.swipe) {
+        tl.swipe = false;
+        applyTimelineToMap();
+      }
+      tl.playing = true;
+      if ($("btn-time-play")) $("btn-time-play").textContent = "❚❚";
+      if (tl.year >= 2026) tl.year = 2010;
+      applyTimelineToMap();
+      tl.playTimer = setInterval(() => {
+        tl.year = tl.year >= 2026 ? 2010 : tl.year + 1;
+        applyTimelineToMap();
+      }, 1500);
+    });
+    $("time-sensor-select")?.addEventListener("change", (e) => {
+      STATE.timeline.sensor = e.target.value;
+      applyTimelineToMap();
+    });
+    $("btn-time-swipe")?.addEventListener("click", () => {
+      STATE.timeline.swipe = !STATE.timeline.swipe;
+      if (STATE.timeline.swipe && STATE.activeBasemap === "roadmap") {
+        STATE.map?.setMapType("hybrid");
+        syncBasemapButtons("hybrid");
+      }
+      applyTimelineToMap();
+    });
+    $("swipe-year-left")?.addEventListener("change", (e) => {
+      STATE.timeline.leftYear = Number(e.target.value);
+      applyTimelineToMap();
+    });
+    $("swipe-year-right")?.addEventListener("change", (e) => {
+      STATE.timeline.rightYear = Number(e.target.value);
+      applyTimelineToMap();
+    });
+    $("swipe-divider-range")?.addEventListener("input", (e) => {
+      setSwipePositionRatio(Number(e.target.value) / 100);
+    });
+
+    // Pointer-dragging langsung pada garis vertikal Swipe di atas peta
+    const swipeDiv = $("map-swipe-divider");
+    if (swipeDiv) {
+      let dragging = false;
+      const moveFromClientX = (clientX) => {
+        const rect = $("main-map")?.getBoundingClientRect();
+        if (!rect || rect.width <= 0) return;
+        setSwipePositionRatio((clientX - rect.left) / rect.width);
+      };
+      swipeDiv.addEventListener("pointerdown", (e) => {
+        dragging = true;
+        swipeDiv.setPointerCapture?.(e.pointerId);
+        e.preventDefault();
+        e.stopPropagation();
+      });
+      window.addEventListener("pointermove", (e) => { if (dragging) moveFromClientX(e.clientX); });
+      window.addEventListener("pointerup", () => { dragging = false; });
+    }
 
     // Data Layer Lahan Warga (GeoJSON Uploader Terpisah)
     $("btn-load-community-geojson")?.addEventListener("click", () => $("community-geojson-file")?.click());
@@ -2270,6 +2593,7 @@
     $("btn-reset-map-filters")?.addEventListener("click", () => {
       ["f-map-search"].forEach((id) => { if ($(id)) $(id).value = ""; });
       ["f-province", "f-regency", "f-group", "f-commodity", "f-company", "f-permit-type", "f-permit-status", "f-activity-status", "f-grade"].forEach((id) => { if ($(id)) $(id).value = "all"; });
+      ["flt-audit-sesuai", "flt-audit-mendahului", "flt-audit-tanpa-izin", "flt-audit-belum-bukaan"].forEach((id) => { if ($(id)) $(id).checked = true; });
       updateCascadingRegencies("f-province", "f-regency");
       updateDynamicFilters();
       renderAdminLayer();

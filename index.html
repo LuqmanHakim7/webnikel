@@ -337,10 +337,10 @@
 
               <label class="layer-toggle layer-official-wiup">
                 <input type="checkbox" id="lyr-wiup-official" checked />
-                <span class="swatch swatch-wiupA"></span>
+                <span class="swatch swatch-hatch-45"></span>
                 <span class="layer-text">
                   <strong>Poligon Resmi WIUP (BIG One Map)</strong>
-                  <small>Cyan Aktif / Merah Dicabut • Fill 14% Outline 2px • Grade A</small>
+                  <small>Warna Unik per PT + Arsiran Diagonal + Label PT (Z≥12)</small>
                 </span>
               </label>
 
@@ -425,29 +425,73 @@
               </label>
             </div>
 
-            <!-- Basemap Switcher -->
+            <!-- Filter 4 Klasifikasi Audit Spasial-Temporal -->
             <div class="filter-section">
-              <h4 class="filter-title">Peta Dasar (Basemap)</h4>
-              <div class="basemap-grid" role="radiogroup" aria-label="Pilih peta dasar">
-                <button class="basemap-btn active" data-basemap="hybrid" type="button">Hybrid</button>
-                <button class="basemap-btn" data-basemap="satellite" type="button">Satellite</button>
-                <button class="basemap-btn" data-basemap="terrain" type="button">Terrain</button>
-                <button class="basemap-btn" data-basemap="roadmap" type="button">Roadmap</button>
-                <button class="basemap-btn" data-basemap="s2_2025" type="button">Sentinel-2 2025</button>
-                <button class="basemap-btn" data-basemap="gibs" type="button">NASA GIBS</button>
+              <h4 class="filter-title">Klasifikasi Audit (Citra 2010–2026 vs IUP)</h4>
+              <label class="audit-filter-row">
+                <input type="checkbox" id="flt-audit-sesuai" checked />
+                <span class="swatch swatch-hatch-45"></span>
+                <span class="layer-text">
+                  <strong>1. Sesuai (Bukaan Berizin)</strong>
+                  <small>Garis 2px warna PT + arsiran diagonal 45°</small>
+                </span>
+                <span id="cnt-audit-sesuai" class="audit-count-pill">0</span>
+              </label>
+
+              <label class="audit-filter-row audit-row-warn">
+                <input type="checkbox" id="flt-audit-mendahului" checked />
+                <span class="swatch swatch-hatch-neg45"></span>
+                <span class="layer-text">
+                  <strong>2. ⚠ Indikasi Bukaan Mendahului Izin</strong>
+                  <small>Oranye 2.5px + arsiran -45° + ikon peringatan</small>
+                </span>
+                <span id="cnt-audit-mendahului" class="audit-count-pill">0</span>
+              </label>
+
+              <label class="audit-filter-row audit-row-danger">
+                <input type="checkbox" id="flt-audit-tanpa-izin" checked />
+                <span class="swatch swatch-crosshatch-red"></span>
+                <span class="layer-text">
+                  <strong>3. Indikasi Bukaan Tanpa Izin (Non-WIUP)</strong>
+                  <small>Merah putus-putus (6 4) + cross-hatch merah</small>
+                </span>
+                <span id="cnt-audit-tanpa-izin" class="audit-count-pill">0</span>
+              </label>
+
+              <label class="audit-filter-row">
+                <input type="checkbox" id="flt-audit-belum-bukaan" checked />
+                <span class="swatch swatch-thin-solid"></span>
+                <span class="layer-text">
+                  <strong>4. Izin Ada, Belum Ada Bukaan Lahan</strong>
+                  <small>Garis tipis warna PT + fill tipis 8% (Eksplorasi)</small>
+                </span>
+                <span id="cnt-audit-belum-bukaan" class="audit-count-pill">0</span>
+              </label>
+
+              <div class="audit-legal-note">
+                <strong>Catatan / Disclaimer Hukum:</strong> Status <em>“Indikasi Bukaan Mendahului Izin”</em> dan <em>“Indikasi Bukaan Tanpa Izin IUP”</em> merupakan hasil analisis indikatif berbasis citra satelit publik untuk kebutuhan pemantauan/verifikasi awal, <strong>bukan putusan hukum tetap</strong>.
               </div>
-              <p id="map-engine-hint" class="small-note text-muted" style="margin-top:6px;">Mode Hybrid default: citra satelit resolusi tinggi + label jalan &amp; desa.</p>
             </div>
 
-            <!-- Legend -->
+            <!-- Basemap Switcher -->
             <div class="filter-section">
-              <h4 class="filter-title">Legenda Poligon &amp; Kualitas</h4>
-              <ul class="legend-list">
-                <li><span class="swatch swatch-wiupA" style="margin-top:0;"></span> <strong>Cyan (2px, fill 14%):</strong> WIUP Resmi Aktif (Grade A)</li>
-                <li><span class="swatch swatch-wiupRevoked" style="margin-top:0;"></span> <strong>Merah (2px, fill 14%):</strong> WIUP Resmi Dicabut (Grade A)</li>
-                <li><span class="swatch swatch-gradeE" style="margin-top:0;"></span> <strong>Amber/Merah Putus-Putus:</strong> Ilustrasi Grade E (Non-Resmi)</li>
-                <li><span class="swatch swatch-community" style="margin-top:0;"></span> <strong>Hijau Transparan:</strong> Lahan Warga (Data Layer Terpisah)</li>
+              <h4 class="filter-title">Peta Dasar (Tanpa API Key)</h4>
+              <div class="basemap-grid basemap-grid-3" role="radiogroup" aria-label="Pilih peta dasar">
+                <button class="basemap-btn active" data-basemap="hybrid" type="button">Hybrid</button>
+                <button class="basemap-btn" data-basemap="satellite" type="button">Satelit Saja</button>
+                <button class="basemap-btn" data-basemap="roadmap" type="button">Peta Jalan</button>
+              </div>
+              <p id="map-engine-hint" class="small-note text-muted" style="margin-top:6px;">Mode Hybrid gratis: Esri World Imagery + label jalan &amp; desa CARTO (tanpa GOOGLE_MAPS_API_KEY).</p>
+            </div>
+
+            <!-- Legenda Warna Unik PT & Kualitas -->
+            <div class="filter-section">
+              <h4 class="filter-title">Legenda Warna PT &amp; Kualitas Data</h4>
+              <div id="pt-color-legend" class="pt-legend-grid"></div>
+              <ul class="legend-list" style="margin-top:10px;">
+                <li><span class="swatch swatch-community" style="margin-top:0;"></span> <strong>Hijau (#22c55e):</strong> Lahan Warga (Layer Terpisah)</li>
                 <li><span class="swatch swatch-ppkhA" style="margin-top:0;"></span> <strong>Ungu Tipis:</strong> PPKH Resmi Kehutanan (Grade A)</li>
+                <li><span class="swatch swatch-gradeE" style="margin-top:0;"></span> <strong>Amber/Merah Putus-Putus:</strong> Ilustrasi Grade E (Non-Resmi)</li>
                 <li><span class="grade-dot grade-A"></span> <strong>Grade A:</strong> Resmi ESDM / BIG KSP</li>
                 <li><span class="grade-dot grade-C"></span> <strong>Grade C:</strong> Fasilitas (bukan batas izin)</li>
                 <li><span class="grade-dot grade-D"></span> <strong>Grade D:</strong> Observasi satelit / penegakan</li>
@@ -458,18 +502,25 @@
 
         <!-- Map Canvas Area -->
         <div class="map-stage">
-          <!-- Floating Toolbar -->
+          <!-- Floating Left Toolbar -->
           <div class="map-toolbar">
             <button id="btn-open-sidebar" class="btn btn-white btn-sm mobile-only" type="button">Filter &amp; Layer</button>
             <button id="btn-zoom-focus" class="btn btn-white btn-sm" type="button" title="Fokus ke koordinat awal lat -2.8351187, lng 122.1078075 (Zoom 15)">Fokus Awal (Z15)</button>
             <button id="btn-zoom-all" class="btn btn-white btn-sm" type="button" title="Tampilkan seluruh Sulawesi Tengah &amp; Sulawesi Tenggara">Sulteng–Sultra (Z7)</button>
-            <button id="btn-inspect-coord" class="btn btn-white btn-sm" type="button" aria-pressed="false" title="Klik peta untuk memverifikasi titik terhadap poligon WIUP resmi Grade A">Cek Koordinat (Klik Peta)</button>
+            <button id="btn-inspect-coord" class="btn btn-white btn-sm" type="button" aria-pressed="false" title="Klik peta untuk memverifikasi titik terhadap poligon WIUP resmi Grade A">Cek Koordinat</button>
             <form id="coord-manual-form" class="coord-quick-form">
               <label for="coord-manual-input" class="sr-only">Masukkan koordinat Lat, Lng</label>
               <input id="coord-manual-input" type="text" class="coord-quick-input mono" placeholder="-2.8351, 122.1078" aria-label="Koordinat Lintang, Bujur" />
               <button class="btn btn-primary btn-xs" type="submit">Cek</button>
             </form>
             <span id="map-visible-count" class="map-counter-pill">Memuat objek...</span>
+          </div>
+
+          <!-- Basemap Switcher di Pojok Kanan Atas (Hybrid, Satelit Saja, Peta Jalan) -->
+          <div class="map-basemap-topright" role="group" aria-label="Switcher mode basemap">
+            <button class="map-type-pill-btn active" data-basemap="hybrid" type="button" title="Esri World Imagery + Label CARTO">Hybrid</button>
+            <button class="map-type-pill-btn" data-basemap="satellite" type="button" title="Esri World Imagery (Satelit Saja)">Satelit Saja</button>
+            <button class="map-type-pill-btn" data-basemap="roadmap" type="button" title="OpenStreetMap (Peta Jalan)">Peta Jalan</button>
           </div>
 
           <!-- Watermark Disclaimer untuk Layer Grade D/E -->
@@ -480,21 +531,60 @@
             <strong>LAYER ENERGI NON-MINERBA AKTIF:</strong> Menampilkan potensi Panas Bumi &amp; Wilayah Kerja Migas resmi ESDM (Grade A). Tidak termasuk statistik pertambangan Minerba.
           </div>
 
-          <!-- Map Canvas Host (Google Maps JS API / Hybrid Satellite Engine) -->
+          <!-- Leaflet Map Canvas -->
           <div id="main-map" class="leaflet-host" aria-label="Peta geografis pertambangan Sulawesi Tengah dan Sulawesi Tenggara"></div>
 
-          <!-- Floating On-Map Basemap Switcher (Hybrid, Satellite, Terrain, Roadmap) -->
-          <div class="map-basemap-floating" role="group" aria-label="Switcher mode peta">
-            <button class="map-type-pill-btn active" data-basemap="hybrid" type="button">Hybrid</button>
-            <button class="map-type-pill-btn" data-basemap="satellite" type="button">Satellite</button>
-            <button class="map-type-pill-btn" data-basemap="terrain" type="button">Terrain</button>
-            <button class="map-type-pill-btn" data-basemap="roadmap" type="button">Roadmap</button>
+          <!-- Vertical Swipe Divider Overlay (Aktif saat Bandingkan/Swipe menyala) -->
+          <div id="map-swipe-divider" class="map-swipe-divider hidden" style="left: 50%;" role="separator" aria-orientation="vertical" aria-label="Garis geser perbandingan dua tahun citra">
+            <span id="swipe-pill-left" class="swipe-year-pill swipe-pill-left">2014</span>
+            <div class="swipe-handle" title="Geser kiri/kanan untuk membandingkan citra">◄ ►</div>
+            <span id="swipe-pill-right" class="swipe-year-pill swipe-pill-right">2026</span>
+          </div>
+
+          <!-- Floating Time Slider & Perbandingan Citra Satelit Historis (2010–2026) -->
+          <div id="map-time-dock" class="map-time-dock" aria-label="Time Slider Citra Satelit Historis 2010–2026">
+            <div class="time-dock-top">
+              <div class="time-dock-left">
+                <button id="btn-time-play" class="time-ctrl-btn" type="button" title="Putar/Jeda Timelapse 2010–2026">▶</button>
+                <button id="btn-time-prev" class="time-ctrl-btn" type="button" title="Tahun sebelumnya">‹</button>
+                <span id="time-year-badge" class="time-year-badge mono">2026</span>
+                <button id="btn-time-next" class="time-ctrl-btn" type="button" title="Tahun berikutnya">›</button>
+                <span id="time-source-badge" class="time-source-badge">Citra 2026 • Esri World Imagery (~0.5–1 m)</span>
+              </div>
+              <div class="time-dock-right">
+                <select id="time-sensor-select" class="time-sensor-select" aria-label="Pilih sumber citra historis" title="Pilih sensor citra (2014–2026)">
+                  <option value="wayback" selected>Esri Wayback (~0.5–1m)</option>
+                  <option value="sentinel2">Sentinel-2 EOX (10m)</option>
+                </select>
+                <button id="btn-time-swipe" class="time-swipe-btn" type="button" aria-pressed="false">Bandingkan (Swipe)</button>
+              </div>
+            </div>
+
+            <!-- Mode Slider Tunggal (2010–2026) -->
+            <div id="time-single-controls" class="time-slider-wrap">
+              <span class="time-bound mono">2010</span>
+              <input id="time-slider-year" type="range" min="2010" max="2026" step="1" value="2026" aria-label="Tahun citra satelit historis 2010 hingga 2026" />
+              <span class="time-bound mono">2026</span>
+            </div>
+
+            <!-- Mode Perbandingan Split / Swipe (2 Tahun) -->
+            <div id="time-swipe-controls" class="time-swipe-wrap hidden">
+              <label class="swipe-sel-lbl">Kiri:
+                <select id="swipe-year-left" class="time-sensor-select mono"></select>
+              </label>
+              <input id="swipe-divider-range" type="range" min="5" max="95" step="1" value="50" aria-label="Posisi garis geser perbandingan citra" />
+              <label class="swipe-sel-lbl">Kanan:
+                <select id="swipe-year-right" class="time-sensor-select mono"></select>
+              </label>
+            </div>
+
+            <div id="time-permit-summary" class="time-permit-summary">Menyinkronkan status izin WIUP untuk tahun 2026...</div>
           </div>
 
           <!-- Bottom Coordinate & CRS Status Bar -->
           <div class="map-statusbar">
             <span id="map-cursor-coords" class="mono">Lat: -2.83512, Lng: 122.10781 • Zoom 15 • EPSG:4326 (WGS84)</span>
-            <span id="map-source-stamp">Mode Hybrid Satelit • WIUP Resmi BIG One Map &amp; ESDM (Grade A)</span>
+            <span id="map-source-stamp">Leaflet Hybrid (Esri Imagery + CARTO Labels) • WIUP Resmi BIG &amp; ESDM (Grade A)</span>
           </div>
 
           <!-- Slide-Over Detail Panel -->
