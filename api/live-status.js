@@ -96,8 +96,8 @@ module.exports = async (req, res) => {
     {
       id: "gibs",
       nama: "NASA GIBS (MODIS Harian)",
-      url: `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/${latestModisDate}/GoogleMapsCompatible_Level9/5/16/26.jpg`,
-      catatan: `Citra satelit regional harian (${latestModisDate})`
+      url: "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/default/GoogleMapsCompatible_Level9/5/16/26.jpg",
+      catatan: "Citra satelit regional harian terbaru (otomatis NASA GIBS)"
     }
   ];
 

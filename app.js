@@ -30,8 +30,8 @@
 
   const TILE_DEFS = {
     gibs_daily: {
-      label: `NASA GIBS Harian (${getLatestModisDate()})`,
-      url: `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/${getLatestModisDate()}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg`,
+      label: "NASA GIBS Harian (Terbaru)",
+      url: "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/default/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg",
       options: { maxZoom: 14, maxNativeZoom: 9, attribution: "Imagery &copy; NASA EOSDIS GIBS (MODIS Harian)" }
     },
     satellite: {
