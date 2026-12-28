@@ -1,0 +1,15 @@
+{
+  "name": "webnikel-sulawesi-gis",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Portal GIS Pertambangan Multi-Komoditas Sulawesi Tengah & Sulawesi Tenggara dengan integrasi resmi Geoportal ESDM, Copernicus STAC, dan skema Neon PostgreSQL/PostGIS",
+  "scripts": {
+    "test": "node tests/validate-portal.mjs"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^0.10.4"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

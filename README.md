@@ -1,22 +1,48 @@
-# ESDM One Map · Tambang Sulawesi (WebNikel)
+# Portal GIS Pertambangan Multi-Komoditas — Sulawesi Tengah & Sulawesi Tenggara
 
-Portal WebGIS interaktif bergaya **Geoportal ESDM / MOMI (Minerba One Map Indonesia)** yang mencakup **Sulawesi Tengah** dan **Sulawesi Tenggara** lintas komoditas (**Nikel, Emas, Aspal Asbuton, Batuan/MBLB**), lengkap dengan klasifikasi izin resmi vs evaluasi vs dicabut vs ilegal, timeline citra satelit **2016–2026**, alat koordinat GPS 1-klik, dan pemantauan berita **real-time** melalui Vercel Serverless Functions.
+Portal informasi dan analisis WebGIS pertambangan multi-komoditas mencakup seluruh **30 Kabupaten/Kota** di **Sulawesi Tengah (13)** dan **Sulawesi Tenggara (17)** dengan pemisahan ketat antara data resmi pemerintah (**Grade A**), dokumen didigitasi (**Grade B**), titik fasilitas (**Grade C**), observasi satelit/rilis penegakan (**Grade D**), dan ilustrasi referensi (**Grade E**).
 
-## Fitur Utama
+- **URL Produksi:** https://webnikel.vercel.app/
+- **Standar Koordinat:** WGS84 (`EPSG:4326`)
 
-- **Cakupan Wilayah Luas (Sulteng & Sultra)**:
-  - **Sulawesi Tengah**: Morowali, Morowali Utara, Kota Palu (Poboya / Watusampu), Donggala (Loli), Parigi Moutong (Kasimbar / Buranga), Poso (Dongi-Dongi).
-  - **Sulawesi Tenggara**: Konawe Utara (Mandiodo / Molawe / Langgikima / Lasolo), Konawe (Routa / Morosi VDNI), Kolaka (Pomalaa / Wolo), Kolaka Utara (Batuputih), Konawe Selatan (Tinanggea), Konawe Kepulauan (Pulau Wawonii), Bombana (Rarowatu / Pulau Kabaena), Buton (Lawele / Pasarwajo).
-- **Klasifikasi Multi-Komoditas & Status Hukum**:
-  - Filter cepat berdasarkan provinsi (`Sulteng`, `Sultra`, `Sulteng+Sultra`), komoditas (`Nikel`, `Emas`, `Aspal`, `Batuan`), dan status (`Tidak Ilegal / Resmi`, `Evaluasi / PPKH`, `IUP Dicabut 2022`, `Ilegal / PETI / Pantauan`).
-- **Timeline Citra Satelit 2016–2026 & Deteksi Pra-Izin**:
-  - Slider tahunan Sentinel-2 cloudless EOX (`2016–2025`), Esri World Imagery terbaru, dan citra regional harian **NASA GIBS (MODIS)** untuk memeriksa bukaan lahan sebelum SK IUP terbit maupun sesudah pencabutan.
-- **Koordinat GPS Referensi & Verifikasi Cepat**:
-  - Setiap entitas & kasus dilengkapi tombol **Salin Koordinat** dan tautan langsung ke **Google Maps**, plus uji titik *Point-in-Polygon* otomatis.
-- **Pemantauan Real-time (Vercel Serverless API)**:
-  - `/api/live-news` — agregasi RSS berita tambang & penindakan terbaru di Sulteng & Sultra (auto-refresh 5 menit).
-  - `/api/live-status` — cek status koneksi langsung ke MODI, MOMI, Geoportal ESDM, Esri, EOX Sentinel-2, dan NASA GIBS.
+## Fitur Utama (9 Modul Navigasi)
+1. **Dashboard:** Statistik dihitung langsung dari Geoportal ESDM (Grade A) dan arsip publik, distribusi 6 kelompok komoditas Minerba, sebaran kualitas A–E, kelengkapan koordinat, layer energi terpisah, dan status sinkronisasi.
+2. **Peta Tambang Interaktif:** Leaflet + MarkerCluster, batas resmi 30 kab/kota KSP, titik potensi mineral resmi ESDM (Grade A), fasilitas smelter (Grade C), penegakan hukum & observasi (Grade D), layer energi terpisah (Panas Bumi & WK Migas Grade A), serta sketsa ilustrasi IUP Grade E yang dikarantina (OFF secara default dengan peringatan jelas).
+3. **Direktori Perusahaan & Tambang:** Pencarian, filter provinsi/30 kab/kota/komoditas, pengurutan, pagination, dan ekspor CSV beratribusi.
+4. **Data Perizinan:** Pemisahan 4 status (*Status Izin*, *Status Kegiatan*, *Hasil Observasi*, *Penegakan Hukum*), keterbukaan status batas WIUP, ekspor CSV & GeoJSON lengkap dengan metadata.
+5. **Citra Satelit & Perubahan Lahan:** Katalog akuisisi aktual **Copernicus Data Space Ecosystem (STAC Sentinel-2 L2A)** (tanggal & tutupan awan %), perbandingan swipe Before/After (EOX Sentinel-2 2016–2025, Esri World Imagery, NASA GIBS MODIS), dan pencatatan observasi visual dengan disclaimer hukum.
+6. **Analitik Wilayah:** Tabel lengkap 30 Kabupaten/Kota (memisahkan *"Belum ditemukan data resmi"* dari angka nol), matriks 6 kelompok komoditas Minerba (UU 3/2020 & PP 96/2021), dan panel terpisah Energi Non-Minerba.
+7. **Kualitas Data GIS:** Audit otomatis Grade A–E, jumlah titik luar wilayah yang disaring, matriks kesehatan konektor sumber resmi, dan antrean verifikasi.
+8. **Berita & Informasi:** Polling RSS berita publik berkala (cache 5 menit) + direktori tautan resmi ESDM, BIG, JDIH, dan Copernicus.
+9. **Administrasi:** RBAC (Publik / Operator / Verifikator / Admin), monitoring koneksi Neon PostgreSQL + PostGIS, pemicu sinkronisasi `/api/sync`, dan modul validasi/impor GeoJSON terverifikasi `/api/import`.
 
-## Catatan Transparansi
+## Skema Database Neon PostgreSQL + PostGIS
+File migrasi produksi tersedia di folder `db/`:
+- `db/001_schema_postgis.sql` — 21 tabel relasional + spasial, indeks B-tree & GiST, view validasi PostGIS (`ST_IsValid`, `ST_Within`, `ST_Intersects`, `ST_Area`), dan Row-Level Security (RLS).
+- `db/002_seed_reference.sql` — Seed resmi 2 provinsi, 30 kabupaten/kota (kode BPS), 7 kelompok komoditas, peran RBAC, dan registri sumber data.
 
-Endpoint GIS kadastral internal MOMI ESDM memerlukan token resmi (HTTP 499). Oleh karena itu, poligon pada portal ini merupakan **sketsa ilustratif** yang dijangkarkan pada koordinat GPS desa/kecamatan referensi publik dan diskalakan proporsional terhadap luas hektare izin. Selalu verifikasi status SK/RKAB dan batas kadastral resmi di `momi.minerba.esdm.go.id` dan `modi.esdm.go.id`.
+### Langkah Aktivasi Neon PostgreSQL + PostGIS
+1. Buat proyek di [Neon Console](https://console.neon.tech/) (PostgreSQL 16+).
+2. Jalankan migrasi secara berurutan pada SQL Editor Neon atau via `psql`:
+   ```bash
+   psql "$DATABASE_URL" -f db/001_schema_postgis.sql
+   psql "$DATABASE_URL" -f db/002_seed_reference.sql
+   ```
+3. Tambahkan environment variables di Vercel Project Settings → Environment Variables lalu redeploy.
+
+## Environment Variables (Vercel)
+| Variabel | Wajib | Fungsi |
+|---|---|---|
+| `DATABASE_URL` | Direkomendasikan | Connection string Neon PostgreSQL (SSL) untuk persistensi PostGIS, riwayat sinkronisasi, impor terverifikasi, dan audit log |
+| `ADMIN_API_TOKEN` | Direkomendasikan | Token rahasia server untuk peran Administrator (`POST /api/sync`, `POST /api/import` commit) |
+| `OPERATOR_API_TOKEN` | Opsional | Token server untuk peran Operator Data |
+| `VERIFIER_API_TOKEN` | Opsional | Token server untuk peran Verifikator GIS |
+| `CRON_SECRET` | Opsional | Secret Vercel Cron untuk autentikasi otomatis jadwal harian `GET /api/sync` (`0 2 * * *`) |
+| `COPERNICUS_CLIENT_ID` | Opsional | OAuth Client ID Copernicus Data Space (hanya bila mengaktifkan Sentinel Hub Process API / NDVI piksel) |
+| `COPERNICUS_CLIENT_SECRET` | Opsional | OAuth Client Secret Copernicus Data Space |
+
+## Pengujian
+```bash
+node tests/validate-portal.mjs
+TEST_BASE_URL=https://webnikel.vercel.app node tests/validate-portal.mjs
+```
