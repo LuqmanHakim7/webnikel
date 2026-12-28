@@ -828,7 +828,7 @@
   async function initMapEngine(containerId, callbacks = {}) {
     let config = null;
     try {
-      const resp = await fetch("/api/maps-config");
+      const resp = await fetch("/api/reference?maps=1");
       config = await resp.json();
     } catch {
       config = { googleMapsEnabled: false };

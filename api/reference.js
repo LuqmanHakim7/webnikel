@@ -21,6 +21,28 @@ const GLOSSARY = [
 ];
 
 module.exports = async (req, res) => {
+  const apiKey = String(process.env.GOOGLE_MAPS_API_KEY || "").trim();
+  const googleMapsEnabled = apiKey.length >= 20;
+  const mapsConfig = {
+    ok: true,
+    googleMapsEnabled,
+    apiKey: googleMapsEnabled ? apiKey : null,
+    defaultCenter: { lat: -2.8351187, lng: 122.1078075 },
+    defaultZoom: 15,
+    defaultMapType: "hybrid",
+    fallbackEngine: "leaflet_esri_hybrid",
+    supportedMapTypes: ["hybrid", "satellite", "terrain", "roadmap"],
+    setupHint: googleMapsEnabled
+      ? "Google Maps JavaScript API aktif (mode Hybrid default)."
+      : "Mode Hybrid Satelit Publik aktif (Esri World Imagery + Label Jalan & Desa). Tambahkan GOOGLE_MAPS_API_KEY di Vercel Environment Variables untuk beralih otomatis ke Google Maps JS API."
+  };
+
+  if (req.query?.maps === "1") {
+    setSecurityHeaders(res, "s-maxage=300, stale-while-revalidate=600");
+    if (req.method === "OPTIONS") return res.status(200).end();
+    return res.status(200).json(mapsConfig);
+  }
+
   setSecurityHeaders(res, "s-maxage=86400, stale-while-revalidate=604800");
   if (req.method === "OPTIONS") return res.status(200).end();
   return res.status(200).json({
@@ -29,6 +51,7 @@ module.exports = async (req, res) => {
     regencies: REGENCIES,
     commodityGroups: COMMODITY_GROUPS,
     qualityGrades: QUALITY_GRADES,
-    glossary: GLOSSARY
+    glossary: GLOSSARY,
+    mapsConfig
   });
 };
