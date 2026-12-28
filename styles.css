@@ -73,7 +73,7 @@ code, .mono { font-family: var(--font-mono); font-size: 0.9em; }
 .text-muted { color: var(--text-muted); }
 .text-center { text-align: center; }
 .small-note { font-size: 12.5px; margin: 6px 0; }
-.mobile-only { display: none; }
+.mobile-only { display: none !important; }
 
 /* ---------- HEADER & 9-TAB NAV ---------- */
 .app-header {
@@ -506,7 +506,7 @@ code, .mono { font-family: var(--font-mono); font-size: 0.9em; }
 }
 
 @media (max-width: 860px) {
-  .mobile-only { display: inline-flex; }
+  .mobile-only { display: inline-flex !important; }
   .header-inner { flex-wrap: wrap; padding: 8px 12px; gap: 10px; }
   .header-search-wrap { order: 3; max-width: none; flex-basis: 100%; }
   .sync-pill { display: none; }
