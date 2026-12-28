@@ -25,7 +25,7 @@
     REGENCIES: []
   };
 
-  const REGIONS = ADMIN.REGIONS || [];
+  const REGIONS = (ADMIN.REGIONS || []).map((r) => ({ ...r, id: r.id || r.name }));
   const PROVINCES = ADMIN.PROVINCES || [];
   const REGENCIES = ADMIN.REGENCIES || [];
 

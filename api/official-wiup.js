@@ -22,7 +22,8 @@ function parseBboxParam(str) {
 }
 
 module.exports = async (req, res) => {
-  setSecurityHeaders(res, "s-maxage=300, stale-while-revalidate=900");
+  const isSummary = req.query?.summary === "1";
+  setSecurityHeaders(res, isSummary ? "s-maxage=30, stale-while-revalidate=60" : "s-maxage=300, stale-while-revalidate=900");
   if (req.method === "OPTIONS") return res.status(200).end();
 
   try {

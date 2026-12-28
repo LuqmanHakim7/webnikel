@@ -655,7 +655,7 @@ code, .mono { font-family: var(--font-mono); font-size: 0.9em; }
   padding: 3px 4px 3px 8px; border-radius: var(--radius-sm); border: 1px solid var(--border); box-shadow: var(--shadow-sm);
 }
 .coord-quick-input {
-  border: 0; outline: none; width: 155px; font-size: 12px; background: transparent; color: var(--text);
+  border: 0; outline: none; width: 128px; font-size: 12px; background: transparent; color: var(--text);
 }
 
 .map-disclaimer-banner {

@@ -15,7 +15,7 @@
   const CURATED = window.PORTAL_CURATED || { permits: [], facilities: [], enforcements: [], observations: [] };
 
   const GROUP_MAP = Object.fromEntries(REF.COMMODITY_GROUPS.map((g) => [g.code, g]));
-  const REGION_MAP = Object.fromEntries((REF.REGIONS || []).map((r) => [r.id, r]));
+  const REGION_MAP = Object.fromEntries((REF.REGIONS || []).map((r) => [r.id || r.name, r]));
   const PROVINCE_MAP = Object.fromEntries((REF.PROVINCES || []).map((p) => [p.name, p]));
   const REGENCY_MAP = Object.fromEntries(REF.REGENCIES.map((r) => [r.name, r]));
   const DEFAULT_VIEW = { center: [-2.8351187, 122.1078075], zoom: 15 };
@@ -304,8 +304,9 @@
     if (!sel) return;
     const opts = includeAll ? ['<option value="all">Seluruh Indonesia (7 Pulau)</option>'] : [];
     for (const reg of REF.REGIONS) {
-      const cnt = REF.PROVINCES.filter((p) => p.region === reg.id).length;
-      opts.push(`<option value="${esc(reg.id)}">${esc(reg.name)} (${cnt} Provinsi)</option>`);
+      const regKey = reg.id || reg.name;
+      const cnt = REF.PROVINCES.filter((p) => p.region === regKey).length;
+      opts.push(`<option value="${esc(regKey)}">${esc(reg.name)} (${cnt} Provinsi)</option>`);
     }
     sel.innerHTML = opts.join("");
   }
