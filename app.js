@@ -832,7 +832,7 @@
   function updateMapEngineStatus() {
     if (!STATE.map) return;
     if ($("map-source-stamp")) {
-      $("map-source-stamp").textContent = "Leaflet Hybrid (Esri Imagery + CARTO Labels) • WIUP Resmi BIG & ESDM (Grade A)";
+      $("map-source-stamp").textContent = "Leaflet Hybrid (Esri Imagery + Label Jalan/Desa) • WIUP Resmi BIG & ESDM (Grade A)";
     }
   }
 

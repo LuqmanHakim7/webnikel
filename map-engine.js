@@ -390,13 +390,23 @@
     // Metric Scale Bar di pojok kiri bawah
     L.control.scale({ metric: true, imperial: false, maxWidth: 180, position: "bottomleft" }).addTo(map);
 
-    // Overlay label CARTO light_only_labels (terverifikasi HTTP 200)
-    const cartoLabelsLayer = L.tileLayer("https://{s}.basemaps.cartocdn.com/light_only_labels/{z}/{x}/{y}{r}.png", {
-      subdomains: "abcd",
-      maxZoom: 19,
-      pane: "cartoLabelsPane",
-      attribution: "Label &copy; CARTO &copy; OpenStreetMap"
-    });
+    // Overlay label jalan, desa, & pesisir bebas watermark (Esri Reference Transportation + Boundaries & Places)
+    // Catatan: CARTO light_only_labels menampilkan watermark 'API KEY REQUIRED' pada domain publik, sehingga digunakan Esri Reference Labels resmi gratis.
+    const hybridLabelsLayer = L.layerGroup([
+      L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}", {
+        maxNativeZoom: 18,
+        maxZoom: 19,
+        opacity: 0.9,
+        pane: "cartoLabelsPane",
+        attribution: "Jalan &copy; Esri"
+      }),
+      L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}", {
+        maxNativeZoom: 18,
+        maxZoom: 19,
+        pane: "cartoLabelsPane",
+        attribution: "Label Desa &amp; Pesisir &copy; Esri"
+      })
+    ]);
 
     const osmRoadmapLayer = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxNativeZoom: 19,
@@ -444,7 +454,7 @@
       if (baseSatelliteLayer && map.hasLayer(baseSatelliteLayer)) map.removeLayer(baseSatelliteLayer);
       if (swipeRightLayer && map.hasLayer(swipeRightLayer)) map.removeLayer(swipeRightLayer);
       if (map.hasLayer(osmRoadmapLayer)) map.removeLayer(osmRoadmapLayer);
-      if (map.hasLayer(cartoLabelsLayer)) map.removeLayer(cartoLabelsLayer);
+      if (map.hasLayer(hybridLabelsLayer)) map.removeLayer(hybridLabelsLayer);
       baseSatelliteLayer = null;
       swipeRightLayer = null;
 
@@ -491,7 +501,7 @@
       }
 
       if (currentMapType === "hybrid") {
-        cartoLabelsLayer.addTo(map);
+        hybridLabelsLayer.addTo(map);
       }
     }
 
