@@ -476,8 +476,8 @@
     const staleBadge = $("dash-staleness-badge");
     if (bannerSummary && staleBadge) {
       const dbLabel = st?.database?.connected
-        ? `Neon PostgreSQL (${st.database.postgisAvailable ? "PostGIS Aktif" : "PostGIS Belum Aktif"})`
-        : "Neon DB belum dikonfigurasi (mode cache server + Cron harian)";
+        ? `${st.database.provider || "PostgreSQL"} (${st.database.postgisAvailable ? "PostGIS Aktif" : "PostGIS Belum Aktif"})`
+        : "Database belum dikonfigurasi (mode cache server + Cron harian)";
       bannerSummary.textContent =
         `Poligon WIUP Publik: ${fmtNum(wiup?.summary?.totalPolygons || 0)} poligon BIG One Map (pembaruan sumber s.d. ${wiup?.source_updated_at || "2022-06-28"}) • ESDM Badan Geologi: ${fmtNum(esdm?.summary?.totalMinerbaPointsGradeA || 0)} titik • Diambil: ${fmtWita(wiup?.fetched_at || esdm?.fetchedAt)} • Database: ${dbLabel}.`;
       staleBadge.className = "badge badge-info";
@@ -1830,10 +1830,10 @@
     if ($("adm-db-status") && db) {
       const badge = db.connected
         ? db.postgisAvailable && db.tablesReady
-          ? '<span class="badge badge-ok">Neon + PostGIS Aktif</span>'
+          ? '<span class="badge badge-ok">PostgreSQL + PostGIS Aktif</span>'
           : '<span class="badge badge-warn">Terhubung — Perlu Migrasi</span>'
         : '<span class="badge badge-neutral">DATABASE_URL Belum Diatur</span>';
-      $("adm-db-status").innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><strong>Neon PostgreSQL + PostGIS</strong>${badge}</div><div>${esc(db.message)}</div>`;
+      $("adm-db-status").innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><strong>${esc(db.provider || "PostgreSQL + PostGIS")}</strong>${badge}</div><div>${esc(db.message)}</div>`;
     }
 
     if (sync) {

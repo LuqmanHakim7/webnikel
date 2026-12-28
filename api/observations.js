@@ -24,11 +24,11 @@ module.exports = async (req, res) => {
     const dbRows = await listServerObservations(60);
     return res.status(200).json({
       ok: true,
-      storageMode: dbRows ? "neon_postgis" : "server_ephemeral_fallback",
+      storageMode: dbRows ? "postgresql_postgis" : "server_ephemeral_fallback",
       persistentAcrossDevices: Boolean(dbRows),
       storageNotice: dbRows
-        ? "Data observasi tersimpan permanen pada Neon PostgreSQL/PostGIS."
-        : "DATABASE_URL belum dikonfigurasi pada Vercel; observasi baru bersifat sementara pada memori instance server hingga Neon DB dihubungkan.",
+        ? "Data observasi tersimpan permanen pada PostgreSQL/PostGIS (lintas perangkat)."
+        : "Database belum dikonfigurasi pada Vercel; observasi baru bersifat sementara pada memori instance server.",
       count: (dbRows || EPHEMERAL_SERVER_OBS).length,
       items: dbRows || EPHEMERAL_SERVER_OBS
     });

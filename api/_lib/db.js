@@ -1,9 +1,9 @@
 /**
- * Adapter Database Neon PostgreSQL + PostGIS
- * - Membaca process.env.DATABASE_URL secara aman (tidak pernah diekspos ke frontend)
- * - Memeriksa dukungan ekstensi PostGIS & tabel migrasi (001, 002, 003)
- * - Mendukung persistensi sinkronisasi poligon WIUP resmi, observasi lintas perangkat,
- *   verifikasi status oleh Verifikator/Admin, riwayat import run, dan audit log.
+ * Adapter Database PostgreSQL + PostGIS (Dual Mode: Supabase PostGIS Gateway & Neon Serverless)
+ * - Prioritas 1: Supabase PostgreSQL + PostGIS (SUPABASE_URL + SUPABASE_PUBLISHABLE_KEY + SUPABASE_GATEWAY_SECRET)
+ *   menggunakan RPC PostGIS terverifikasi SHA-256 di dalam skema internal_auth (HTTPS serverless, zero TCP pool exhaustion).
+ * - Prioritas 2: Neon PostgreSQL langsung (DATABASE_URL ber-host *.neon.tech via @neondatabase/serverless).
+ * - Tidak pernah mengekspos secret atau connection string ke frontend.
  */
 
 let neonFactory = null;
@@ -14,16 +14,101 @@ try {
   neonFactory = null;
 }
 
-function getSqlClient() {
-  const url = process.env.DATABASE_URL;
+function hasSupabaseGateway() {
+  return Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_PUBLISHABLE_KEY);
+}
+
+function getNeonSqlClient() {
+  const url = String(process.env.DATABASE_URL || "");
   if (!url || !neonFactory) return null;
+  if (!url.includes("neon.tech") && hasSupabaseGateway()) return null;
+  if (url.includes("supabase.co") && !url.includes(":")) return null;
   return neonFactory(url);
 }
 
+async function callSupabaseRpc(fnName, args = {}) {
+  const base = String(process.env.SUPABASE_URL || "").replace(/\/$/, "");
+  const key = process.env.SUPABASE_PUBLISHABLE_KEY || "";
+  if (!base || !key) throw new Error("Konfigurasi SUPABASE_URL / SUPABASE_PUBLISHABLE_KEY belum tersedia");
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
+  try {
+    const resp = await fetch(`${base}/rest/v1/rpc/${fnName}`, {
+      method: "POST",
+      signal: controller.signal,
+      headers: {
+        "Content-Type": "application/json",
+        apikey: key,
+        Authorization: `Bearer ${key}`
+      },
+      body: JSON.stringify(args)
+    });
+    const text = await resp.text();
+    let json = null;
+    try {
+      json = text ? JSON.parse(text) : null;
+    } catch {
+      json = null;
+    }
+    if (!resp.ok) {
+      throw new Error(json?.message || json?.error || `Supabase RPC ${fnName} HTTP ${resp.status}`);
+    }
+    return json;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function getSqlClient() {
+  if (hasSupabaseGateway()) return { mode: "supabase_postgis" };
+  return getNeonSqlClient();
+}
+
 async function checkDatabaseHealth() {
-  const url = process.env.DATABASE_URL;
-  if (!url) {
+  // 1. Supabase PostgreSQL + PostGIS Gateway
+  if (hasSupabaseGateway()) {
+    try {
+      const h = await callSupabaseRpc("gis_health", {});
+      const tablesReady = (h?.tablesCount || 0) >= 7;
+      const wiupTableReady = (h?.tablesCount || 0) >= 9;
+      return {
+        provider: "Supabase PostgreSQL + PostGIS (ap-southeast-1)",
+        configured: true,
+        connected: true,
+        pgVersion: h?.pgVersion || "PostgreSQL",
+        postgisAvailable: Boolean(h?.postgisVersion),
+        postgisVersion: h?.postgisVersion || null,
+        tablesReady,
+        wiupTableReady,
+        regencyCount: h?.regencyCount || 0,
+        persistedWiupCount: h?.wiupCount || 0,
+        persistedObservationCount: h?.observationCount || 0,
+        persistedImportRunCount: h?.importRunCount || 0,
+        status: tablesReady && h?.postgisVersion ? "aktif" : "perlu_migrasi",
+        message:
+          `Terhubung ke Supabase PostgreSQL + PostGIS (${h?.postgisVersion || "PostGIS"}). ${h?.regencyCount || 0} kab/kota seed, ${h?.wiupCount || 0} poligon WIUP tersimpan, ${h?.observationCount || 0} observasi, ${h?.importRunCount || 0} log sinkronisasi.`
+      };
+    } catch (err) {
+      return {
+        provider: "Supabase PostgreSQL + PostGIS",
+        configured: true,
+        connected: false,
+        postgisAvailable: false,
+        postgisVersion: null,
+        tablesReady: false,
+        wiupTableReady: false,
+        status: "gagal_koneksi",
+        message: `Gagal terhubung ke Supabase PostGIS Gateway: ${String(err?.message || err).slice(0, 180)}`
+      };
+    }
+  }
+
+  // 2. Neon PostgreSQL langsung
+  const sql = getNeonSqlClient();
+  if (!sql) {
     return {
+      provider: "PostgreSQL + PostGIS",
       configured: false,
       connected: false,
       postgisAvailable: false,
@@ -31,25 +116,11 @@ async function checkDatabaseHealth() {
       tablesReady: false,
       wiupTableReady: false,
       status: "belum_dikonfigurasi",
-      message:
-        "Environment variable DATABASE_URL (Neon PostgreSQL) belum diisi di Vercel. Portal menggunakan cache server + konektor resmi BIG One Map & Geoportal ESDM; persistensi lintas perangkat memerlukan DATABASE_URL."
-    };
-  }
-  if (!neonFactory) {
-    return {
-      configured: true,
-      connected: false,
-      postgisAvailable: false,
-      postgisVersion: null,
-      tablesReady: false,
-      wiupTableReady: false,
-      status: "driver_tidak_tersedia",
-      message: "Paket @neondatabase/serverless belum terpasang."
+      message: "DATABASE_URL / SUPABASE_URL belum dikonfigurasi pada Vercel Environment Variables."
     };
   }
 
   try {
-    const sql = neonFactory(url);
     const verRows = await sql`SELECT version() AS pg_version`;
     let postgisVersion = null;
     try {
@@ -58,40 +129,27 @@ async function checkDatabaseHealth() {
     } catch {
       postgisVersion = null;
     }
-
-    let tablesReady = false;
-    let wiupTableReady = false;
-    try {
-      const tbl = await sql`
-        SELECT table_name
-        FROM information_schema.tables
-        WHERE table_schema = 'public'
-          AND table_name IN ('provinces', 'regencies', 'commodities', 'permits', 'mine_sites', 'observations', 'data_import_runs', 'audit_logs', 'official_wiup_polygons')
-      `;
-      const names = new Set((tbl || []).map((r) => r.table_name));
-      tablesReady = names.size >= 7;
-      wiupTableReady = names.has("official_wiup_polygons");
-    } catch {
-      tablesReady = false;
-    }
-
+    const tbl = await sql`
+      SELECT table_name FROM information_schema.tables
+      WHERE table_schema = 'public'
+        AND table_name IN ('provinces','regencies','commodities','permits','mine_sites','observations','data_import_runs','audit_logs','official_wiup_polygons')
+    `;
+    const names = new Set((tbl || []).map((r) => r.table_name));
     return {
+      provider: "Neon PostgreSQL + PostGIS",
       configured: true,
       connected: true,
       pgVersion: verRows?.[0]?.pg_version || "PostgreSQL",
       postgisAvailable: Boolean(postgisVersion),
       postgisVersion,
-      tablesReady,
-      wiupTableReady,
-      status: tablesReady && postgisVersion ? "aktif" : "perlu_migrasi",
-      message: !postgisVersion
-        ? "Terhubung ke Neon PostgreSQL, tetapi ekstensi PostGIS belum aktif (jalankan CREATE EXTENSION postgis)."
-        : !tablesReady
-          ? "Terhubung ke Neon + PostGIS, jalankan migrasi db/001, 002, & 003."
-          : "Neon PostgreSQL + PostGIS aktif dan siap untuk sinkronisasi & penyimpanan lintas perangkat."
+      tablesReady: names.size >= 7,
+      wiupTableReady: names.has("official_wiup_polygons"),
+      status: names.size >= 7 && postgisVersion ? "aktif" : "perlu_migrasi",
+      message: "Terhubung ke Neon PostgreSQL + PostGIS."
     };
   } catch (err) {
     return {
+      provider: "Neon PostgreSQL",
       configured: true,
       connected: false,
       postgisAvailable: false,
@@ -105,8 +163,28 @@ async function checkDatabaseHealth() {
 }
 
 async function persistOfficialWiupBatch(records) {
-  const sql = getSqlClient();
-  if (!sql || !Array.isArray(records) || records.length === 0) return { persisted: false, upserted: 0 };
+  if (!Array.isArray(records) || records.length === 0) return { persisted: false, upserted: 0 };
+
+  if (hasSupabaseGateway() && process.env.SUPABASE_GATEWAY_SECRET) {
+    let totalUpserted = 0;
+    const chunkSize = 80; // batch 80 poligon agar eksekusi cepat & tidak timeout
+    try {
+      for (let i = 0; i < records.length; i += chunkSize) {
+        const chunk = records.slice(i, i + chunkSize).map(({ _bbox, ...rest }) => rest);
+        const res = await callSupabaseRpc("gis_upsert_wiup_batch", {
+          p_secret: process.env.SUPABASE_GATEWAY_SECRET,
+          p_items: chunk
+        });
+        totalUpserted += Number(res?.upserted || 0);
+      }
+      return { persisted: true, upserted: totalUpserted };
+    } catch (err) {
+      return { persisted: false, upserted: totalUpserted, error: String(err?.message || err) };
+    }
+  }
+
+  const sql = getNeonSqlClient();
+  if (!sql) return { persisted: false, upserted: 0 };
   let upserted = 0;
   try {
     for (const r of records) {
@@ -121,8 +199,7 @@ async function persistOfficialWiupBatch(records) {
           status_izin, status_kegiatan, status_pencabutan,
           crs, geometry_type, data_grade, verification_status,
           source_updated_at, fetched_at, last_verified_at, geom
-        )
-        VALUES (
+        ) VALUES (
           ${r.id}, ${r.source_id}, ${r.source_url}, ${r.objectId || null}, ${r.wiupCode || null},
           ${r.companyName}, ${r.companyType || null}, ${r.permitNumber}, ${r.permitType}, ${r.issuer || null},
           ${r.province}, ${r.regency}, ${r.bpsCode || null}, ${r.locationDesc || null},
@@ -135,14 +212,9 @@ async function persistOfficialWiupBatch(records) {
         )
         ON CONFLICT (external_key) DO UPDATE SET
           company_name = EXCLUDED.company_name,
-          permit_number = EXCLUDED.permit_number,
           official_area_ha = EXCLUDED.official_area_ha,
           computed_area_ha = EXCLUDED.computed_area_ha,
-          status_izin = EXCLUDED.status_izin,
-          status_kegiatan = EXCLUDED.status_kegiatan,
-          source_updated_at = EXCLUDED.source_updated_at,
           fetched_at = EXCLUDED.fetched_at,
-          last_verified_at = EXCLUDED.last_verified_at,
           geom = EXCLUDED.geom
       `;
       upserted++;
@@ -154,53 +226,57 @@ async function persistOfficialWiupBatch(records) {
 }
 
 async function listServerObservations(limit = 50) {
-  const sql = getSqlClient();
+  if (hasSupabaseGateway()) {
+    try {
+      const rows = await callSupabaseRpc("gis_list_observations", { p_limit: Math.min(100, Math.max(1, Number(limit) || 50)) });
+      return Array.isArray(rows) ? rows : [];
+    } catch {
+      return null;
+    }
+  }
+  const sql = getNeonSqlClient();
   if (!sql) return null;
   try {
-    const rows = await sql`
+    return await sql`
       SELECT external_key AS id, title, province_name AS province, regency_name AS regency,
-             observation_status, satellite_source, method_notes, confidence_level,
-             ST_Y(geom) AS lat, ST_X(geom) AS lng,
-             crs_code AS crs, quality_grade AS data_grade, disclaimer,
-             created_by, verified_by, created_at, updated_at, last_verified_at, verification_notes
-      FROM observations
-      ORDER BY created_at DESC
-      LIMIT ${Math.min(100, Math.max(1, Number(limit) || 50))}
+             observation_status, satellite_source AS "satelliteSource", method_notes AS "methodNotes",
+             confidence_level AS "confidenceLevel", ST_Y(geom) AS lat, ST_X(geom) AS lng,
+             crs_code AS crs, quality_grade AS data_grade, disclaimer, created_by AS "createdBy",
+             verified_by AS "verifiedBy", created_at, updated_at, last_verified_at, verification_notes
+      FROM observations ORDER BY created_at DESC LIMIT ${Math.min(100, Math.max(1, Number(limit) || 50))}
     `;
-    return rows;
   } catch {
     return null;
   }
 }
 
 async function persistObservation(obs) {
-  const sql = getSqlClient();
-  if (!sql) return { persisted: false, reason: "DATABASE_URL belum dikonfigurasi" };
+  if (hasSupabaseGateway() && process.env.SUPABASE_GATEWAY_SECRET) {
+    try {
+      const res = await callSupabaseRpc("gis_insert_observation", {
+        p_secret: process.env.SUPABASE_GATEWAY_SECRET,
+        p_payload: obs
+      });
+      return { persisted: Boolean(res?.persisted) };
+    } catch (err) {
+      return { persisted: false, reason: String(err?.message || err) };
+    }
+  }
+  const sql = getNeonSqlClient();
+  if (!sql) return { persisted: false, reason: "Database belum dikonfigurasi" };
   try {
     await sql`
       INSERT INTO observations (
         external_key, province_id, province_name, regency_name, title,
         observation_status, satellite_source, method_notes, confidence_level,
         geom, crs_code, quality_grade, disclaimer, created_by, source_id
-      )
-      VALUES (
-        ${obs.id},
-        COALESCE((SELECT id FROM provinces WHERE name = ${obs.province} LIMIT 1), 1),
-        ${obs.province},
-        ${obs.regency},
-        ${obs.title},
-        'belum_diverifikasi',
-        ${obs.satelliteSource},
-        ${obs.methodNotes},
-        ${obs.confidenceLevel},
-        ST_SetSRID(ST_MakePoint(${obs.lng}, ${obs.lat}), 4326),
-        'EPSG:4326',
-        'D',
-        ${obs.disclaimer},
-        ${obs.createdBy || "publik"},
-        'user_satellite_observation'
-      )
-      ON CONFLICT (external_key) DO NOTHING
+      ) VALUES (
+        ${obs.id}, COALESCE((SELECT id FROM provinces WHERE name = ${obs.province} LIMIT 1), 1),
+        ${obs.province}, ${obs.regency}, ${obs.title}, 'belum_diverifikasi',
+        ${obs.satelliteSource}, ${obs.methodNotes}, ${obs.confidenceLevel},
+        ST_SetSRID(ST_MakePoint(${obs.lng}, ${obs.lat}), 4326), 'EPSG:4326', 'D',
+        ${obs.disclaimer}, ${obs.createdBy || "publik"}, 'user_satellite_observation'
+      ) ON CONFLICT (external_key) DO NOTHING
     `;
     return { persisted: true };
   } catch (err) {
@@ -209,16 +285,26 @@ async function persistObservation(obs) {
 }
 
 async function updateObservationVerification({ id, status, notes, verifier }) {
-  const sql = getSqlClient();
-  if (!sql) return { updated: false, reason: "DATABASE_URL belum dikonfigurasi" };
+  if (hasSupabaseGateway() && process.env.SUPABASE_GATEWAY_SECRET) {
+    try {
+      const res = await callSupabaseRpc("gis_verify_observation", {
+        p_secret: process.env.SUPABASE_GATEWAY_SECRET,
+        p_id: id,
+        p_status: status,
+        p_notes: notes || null,
+        p_verifier: verifier || "verifikator"
+      });
+      return { updated: Boolean(res?.updated) };
+    } catch (err) {
+      return { updated: false, reason: String(err?.message || err) };
+    }
+  }
+  const sql = getNeonSqlClient();
+  if (!sql) return { updated: false, reason: "Database belum dikonfigurasi" };
   try {
     await sql`
-      UPDATE observations
-      SET observation_status = ${status},
-          verification_notes = ${notes || null},
-          verified_by = ${verifier},
-          last_verified_at = NOW(),
-          updated_at = NOW()
+      UPDATE observations SET observation_status = ${status}, verification_notes = ${notes || null},
+        verified_by = ${verifier}, last_verified_at = NOW(), updated_at = NOW()
       WHERE external_key = ${id}
     `;
     return { updated: true };
@@ -227,22 +313,27 @@ async function updateObservationVerification({ id, status, notes, verifier }) {
   }
 }
 
-async function logAuditEvent({ actorId, actorRole, action, entityTable, entityId, beforeSnapshot, afterSnapshot, ipHash }) {
-  const sql = getSqlClient();
+async function logAuditEvent(payload) {
+  if (hasSupabaseGateway() && process.env.SUPABASE_GATEWAY_SECRET) {
+    try {
+      await callSupabaseRpc("gis_log_audit", {
+        p_secret: process.env.SUPABASE_GATEWAY_SECRET,
+        p_payload: payload
+      });
+      return { persisted: true };
+    } catch {
+      return { persisted: false };
+    }
+  }
+  const sql = getNeonSqlClient();
   if (!sql) return { persisted: false };
   try {
     await sql`
       INSERT INTO audit_logs (actor_id, actor_role, action, entity_table, entity_id, before_snapshot, after_snapshot, ip_hash)
-      VALUES (
-        ${String(actorId || "system").slice(0, 120)},
-        ${String(actorRole || "publik").slice(0, 30)},
-        ${String(action || "unknown").slice(0, 80)},
-        ${entityTable ? String(entityTable).slice(0, 60) : null},
-        ${entityId ? String(entityId).slice(0, 120) : null},
-        ${beforeSnapshot ? JSON.stringify(beforeSnapshot) : null}::jsonb,
-        ${afterSnapshot ? JSON.stringify(afterSnapshot) : null}::jsonb,
-        ${ipHash || null}
-      )
+      VALUES (${String(payload.actorId || "system")}, ${String(payload.actorRole || "publik")}, ${String(payload.action || "unknown")},
+        ${payload.entityTable || null}, ${payload.entityId || null},
+        ${payload.beforeSnapshot ? JSON.stringify(payload.beforeSnapshot) : null}::jsonb,
+        ${payload.afterSnapshot ? JSON.stringify(payload.afterSnapshot) : null}::jsonb, ${payload.ipHash || null})
     `;
     return { persisted: true };
   } catch {
@@ -250,39 +341,31 @@ async function logAuditEvent({ actorId, actorRole, action, entityTable, entityId
   }
 }
 
-async function recordImportRun({
-  connectorKey,
-  triggerType,
-  status,
-  recordsFetched,
-  recordsUpserted,
-  recordsRejected,
-  checksum,
-  rawMeta,
-  errorMessage,
-  triggeredBy
-}) {
-  const sql = getSqlClient();
+async function recordImportRun(payload) {
+  if (hasSupabaseGateway() && process.env.SUPABASE_GATEWAY_SECRET) {
+    try {
+      const res = await callSupabaseRpc("gis_record_import_run", {
+        p_secret: process.env.SUPABASE_GATEWAY_SECRET,
+        p_payload: payload
+      });
+      return { persisted: Boolean(res?.persisted) };
+    } catch {
+      return { persisted: false };
+    }
+  }
+  const sql = getNeonSqlClient();
   if (!sql) return { persisted: false };
   try {
     await sql`
       INSERT INTO data_import_runs (
-        connector_id, trigger_type, finished_at, status,
-        records_fetched, records_upserted, records_rejected,
-        checksum_sha256, raw_meta, error_message, triggered_by
-      )
-      VALUES (
-        (SELECT id FROM source_connectors WHERE connector_key = ${connectorKey} LIMIT 1),
-        ${triggerType},
-        NOW(),
-        ${status},
-        ${Number(recordsFetched || 0)},
-        ${Number(recordsUpserted || 0)},
-        ${Number(recordsRejected || 0)},
-        ${checksum || null},
-        ${JSON.stringify(rawMeta || {})}::jsonb,
-        ${errorMessage || null},
-        ${triggeredBy || "system"}
+        connector_id, trigger_type, finished_at, status, records_fetched, records_upserted,
+        records_rejected, checksum_sha256, raw_meta, error_message, triggered_by
+      ) VALUES (
+        (SELECT id FROM source_connectors WHERE connector_key = ${payload.connectorKey} LIMIT 1),
+        ${payload.triggerType}, NOW(), ${payload.status}, ${Number(payload.recordsFetched || 0)},
+        ${Number(payload.recordsUpserted || 0)}, ${Number(payload.recordsRejected || 0)},
+        ${payload.checksum || null}, ${JSON.stringify(payload.rawMeta || {})}::jsonb,
+        ${payload.errorMessage || null}, ${payload.triggeredBy || "system"}
       )
     `;
     return { persisted: true };
@@ -292,16 +375,21 @@ async function recordImportRun({
 }
 
 async function fetchRecentImportRuns(limit = 15) {
-  const sql = getSqlClient();
+  if (hasSupabaseGateway()) {
+    try {
+      const rows = await callSupabaseRpc("gis_recent_import_runs", { p_limit: Math.min(50, Math.max(1, Number(limit) || 15)) });
+      return Array.isArray(rows) ? rows : [];
+    } catch {
+      return null;
+    }
+  }
+  const sql = getNeonSqlClient();
   if (!sql) return null;
   try {
     return await sql`
-      SELECT id, trigger_type, started_at, finished_at, status,
-             records_fetched, records_upserted, records_rejected,
-             checksum_sha256, raw_meta, error_message, triggered_by
-      FROM data_import_runs
-      ORDER BY started_at DESC
-      LIMIT ${Math.min(50, Math.max(1, Number(limit) || 15))}
+      SELECT id, trigger_type, started_at, finished_at, status, records_fetched, records_upserted,
+             records_rejected, checksum_sha256, raw_meta, error_message, triggered_by
+      FROM data_import_runs ORDER BY started_at DESC LIMIT ${Math.min(50, Math.max(1, Number(limit) || 15))}
     `;
   } catch {
     return null;
@@ -309,14 +397,23 @@ async function fetchRecentImportRuns(limit = 15) {
 }
 
 async function fetchRecentAuditLogs(limit = 25) {
-  const sql = getSqlClient();
+  if (hasSupabaseGateway() && process.env.SUPABASE_GATEWAY_SECRET) {
+    try {
+      const rows = await callSupabaseRpc("gis_recent_audit_logs", {
+        p_secret: process.env.SUPABASE_GATEWAY_SECRET,
+        p_limit: Math.min(100, Math.max(1, Number(limit) || 25))
+      });
+      return Array.isArray(rows) ? rows : [];
+    } catch {
+      return null;
+    }
+  }
+  const sql = getNeonSqlClient();
   if (!sql) return null;
   try {
     return await sql`
       SELECT id, actor_id, actor_role, action, entity_table, entity_id, created_at
-      FROM audit_logs
-      ORDER BY created_at DESC
-      LIMIT ${Math.min(100, Math.max(1, Number(limit) || 25))}
+      FROM audit_logs ORDER BY created_at DESC LIMIT ${Math.min(100, Math.max(1, Number(limit) || 25))}
     `;
   } catch {
     return null;
