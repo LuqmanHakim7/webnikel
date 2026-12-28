@@ -13,7 +13,27 @@
     "Petasia (Morut)": [-2.01, 121.35]
   };
 
+  function getLatestModisDate() {
+    const d = new Date(Date.now() - 2 * 86400 * 1000);
+    return d.toISOString().slice(0, 10);
+  }
+
+  const REGION_BOUNDS = {
+    all: { center: [-2.85, 121.45], zoom: 7 },
+    morowali: { center: [-2.85, 122.10], zoom: 10 },
+    morut: { center: [-2.02, 121.37], zoom: 11 },
+    palu: { center: [-0.62, 119.95], zoom: 9 },
+    konut: { center: [-3.54, 122.22], zoom: 10 },
+    kolaka: { center: [-4.02, 121.45], zoom: 9 },
+    buton: { center: [-5.30, 122.40], zoom: 9 }
+  };
+
   const TILE_DEFS = {
+    gibs_daily: {
+      label: `NASA GIBS Harian (${getLatestModisDate()})`,
+      url: `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/${getLatestModisDate()}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg`,
+      options: { maxZoom: 14, maxNativeZoom: 9, attribution: "Imagery &copy; NASA EOSDIS GIBS (MODIS Harian)" }
+    },
     satellite: {
       label: "Esri World Imagery (Terbaru)",
       url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
@@ -88,6 +108,8 @@
     findings: [],
     filtered: [],
     search: "",
+    provinsiFilter: "",
+    komoditasFilter: "",
     kecamatan: "",
     statusFilter: "",
     ownership: "",
@@ -99,6 +121,11 @@
     illegalFilter: "all",
     attrTab: "iup",
     basemap: "satellite",
+    mapProvFilter: "",
+    mapCommFilter: "",
+    liveNewsItems: [],
+    liveNewsFilter: "all",
+    liveLoaded: false,
     layers: {
       resmi: true,
       evaluasi: true,
@@ -178,6 +205,186 @@
     }
     if (current) lines.push(current);
     return lines;
+  }
+
+  function commBadgeHtml(cat, label) {
+    const key = cat || "nikel";
+    const text = label || (key === "emas" ? "Emas" : key === "aspal" ? "Aspal" : key === "batuan" ? "Batuan" : "Nikel");
+    return `<span class="badge badge-comm-${escapeHtml(key)}">${escapeHtml(text)}</span>`;
+  }
+
+  function coordLinksHtml(center) {
+    if (!Array.isArray(center) || center.length < 2) return "";
+    const lat = Number(center[0]).toFixed(5);
+    const lng = Number(center[1]).toFixed(5);
+    const gmaps = `https://www.google.com/maps?q=${lat},${lng}`;
+    return `<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:3px">
+      <span class="mono-val" style="font-size:0.69rem;color:#334155">${lat}, ${lng}</span>
+      <button type="button" class="mini-link-btn" data-copy-coord="${lat}, ${lng}">Salin</button>
+      <a class="mini-link-btn" href="${gmaps}" target="_blank" rel="noopener">GMaps &#8599;</a>
+    </div>`;
+  }
+
+  function startWitaClock() {
+    const tick = () => {
+      const el = document.getElementById("headerWitaClock");
+      if (!el) return;
+      try {
+        const t = new Intl.DateTimeFormat("id-ID", {
+          timeZone: "Asia/Makassar",
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit"
+        }).format(new Date());
+        el.textContent = `LIVE · ${t} WITA`;
+      } catch {
+        el.textContent = "LIVE";
+      }
+    };
+    tick();
+    setInterval(tick, 1000);
+  }
+
+  function populateKecamatanOptions() {
+    const sel = document.getElementById("filterKecamatan");
+    if (!sel) return;
+    const set = new Set();
+    for (const c of state.companies) {
+      if (state.provinsiFilter && c.provinsi !== state.provinsiFilter) continue;
+      if (c.kabupaten) set.add(c.kabupaten);
+    }
+    const prev = state.kecamatan;
+    sel.innerHTML = `<option value="">Semua Kabupaten/Kota</option>` + [...set].sort().map((k) => `<option value="${escapeHtml(k)}">${escapeHtml(k)}</option>`).join("");
+    if ([...set].includes(prev)) sel.value = prev;
+    else state.kecamatan = "";
+  }
+
+  function exportAllGeojson() {
+    const features = [];
+    for (const c of state.companies) {
+      for (const iup of c.daftarIup || []) {
+        if (!Array.isArray(iup.polygon) || iup.polygon.length < 3) continue;
+        const ring = iup.polygon.map(([la, ln]) => [ln, la]);
+        ring.push(ring[0]);
+        features.push({
+          type: "Feature",
+          properties: {
+            jenis: "IUP",
+            nama: c.nama,
+            provinsi: c.provinsi,
+            kabupaten: c.kabupaten,
+            komoditas: c.komoditas,
+            kategori_hukum: c.kategoriHukum,
+            tahun_terbit: c.tahunTerbitIup,
+            tahun_cabut: c.tahunCabut,
+            nomor_sk: iup.nomorSk,
+            luas_ha: iup.luasHa,
+            koordinat_pusat: c.center ? `${c.center[0]}, ${c.center[1]}` : ""
+          },
+          geometry: { type: "Polygon", coordinates: [ring] }
+        });
+      }
+    }
+    for (const z of state.illegalZones) {
+      if (!Array.isArray(z.polygon) || z.polygon.length < 3) continue;
+      const ring = z.polygon.map(([la, ln]) => [ln, la]);
+      ring.push(ring[0]);
+      features.push({
+        type: "Feature",
+        properties: {
+          jenis: "KASUS_ATAU_PANTAU",
+          nama: z.nama,
+          provinsi: z.provinsi,
+          kabupaten: z.kabupaten,
+          komoditas: z.komoditas,
+          status: z.badgeText,
+          jenis_kasus: z.jenisKasus,
+          luas_ha: z.luasHa,
+          instansi: z.instansiPenindak
+        },
+        geometry: { type: "Polygon", coordinates: [ring] }
+      });
+    }
+    downloadBlob(JSON.stringify({ type: "FeatureCollection", name: "Tambang_Sulteng_Sultra_WebNikel", features }, null, 2), "tambang-sulteng-sultra-lengkap.geojson", "application/geo+json");
+    showToast(`GeoJSON lengkap (${features.length} fitur Sulteng & Sultra) diunduh.`);
+  }
+
+  async function loadLiveMonitor(forceToast = false) {
+    const syncEl = document.getElementById("liveLastSync");
+    if (syncEl) syncEl.textContent = "Menyinkronkan data live...";
+    state.liveLoaded = true;
+
+    try {
+      const [statusRes, newsRes] = await Promise.allSettled([
+        fetch("/api/live-status").then((r) => r.json()),
+        fetch("/api/live-news").then((r) => r.json())
+      ]);
+
+      if (statusRes.status === "fulfilled" && statusRes.value?.ok) {
+        const d = statusRes.value;
+        document.getElementById("liveStatusNote").textContent = d.transparansi || "";
+        document.getElementById("liveServiceSummary").textContent = `${d.onlineCount}/${d.totalCount} Layanan Online`;
+        document.getElementById("liveServicesGrid").innerHTML = (d.services || [])
+          .map(
+            (s) => `
+          <div class="svc-card ${s.online ? "" : s.authRequired ? "auth" : "offline"}">
+            <div class="svc-card-top">
+              <span>${escapeHtml(s.nama)}</span>
+              <span class="badge ${s.online ? "badge-iupk" : s.authRequired ? "badge-eval" : "badge-ilegal"}">${s.online ? "ONLINE" : s.authRequired ? "BUTUH LOGIN" : "GANGGUAN"}</span>
+            </div>
+            <div class="mono-val" style="font-size:0.66rem;color:#64748b;margin:3px 0">HTTP ${s.status || "ERR"} · ${s.latencyMs} ms</div>
+            <div style="font-size:0.7rem;color:#475569">${escapeHtml(s.catatan)}</div>
+          </div>`
+          )
+          .join("");
+        if (syncEl) syncEl.textContent = `Update: ${d.witaTime}`;
+      } else {
+        document.getElementById("liveServiceSummary").textContent = "Mode Lokal";
+        document.getElementById("liveStatusNote").textContent = "Endpoint /api/live-status hanya aktif saat berjalan di Vercel.";
+      }
+
+      if (newsRes.status === "fulfilled" && newsRes.value?.ok) {
+        state.liveNewsItems = newsRes.value.items || [];
+        renderLiveNews();
+        if (syncEl && newsRes.value.witaTime) syncEl.textContent = `Update: ${newsRes.value.witaTime}`;
+        if (forceToast) showToast(`Data live diperbarui (${state.liveNewsItems.length} berita terbaru).`);
+      } else {
+        document.getElementById("liveNewsList").innerHTML = `<p class="muted small-text" style="padding:16px">Tidak dapat memuat RSS real-time saat ini. Coba tombol Refresh.</p>`;
+      }
+    } catch {
+      if (forceToast) showToast("Gagal menyinkronkan data live.");
+    }
+  }
+
+  function renderLiveNews() {
+    const host = document.getElementById("liveNewsList");
+    if (!host) return;
+    const f = state.liveNewsFilter;
+    const list = state.liveNewsItems.filter((it) => {
+      if (f === "all") return true;
+      return it.provinsi === f || it.kategori === f || it.komoditas === f;
+    });
+    if (!list.length) {
+      host.innerHTML = `<p class="muted small-text" style="padding:16px">Belum ada berita terbaru untuk filter "${escapeHtml(f)}".</p>`;
+      return;
+    }
+    host.innerHTML = list
+      .map(
+        (it) => `
+      <a class="news-card ${it.kategori === "Penindakan / Ilegal" ? "cat-illegal" : ""}" href="${escapeHtml(it.link)}" target="_blank" rel="noopener noreferrer">
+        <div style="display:flex;gap:5px;flex-wrap:wrap">
+          <span class="badge ${it.kategori === "Penindakan / Ilegal" ? "badge-ilegal" : it.kategori === "Perizinan IUP" ? "badge-resmi" : "badge-eval"}">${escapeHtml(it.kategori)}</span>
+          <span class="badge badge-dicabut">${escapeHtml(it.provinsi)}</span>
+          <span class="badge badge-comm-nikel">${escapeHtml(it.komoditas)}</span>
+        </div>
+        <h3>${escapeHtml(it.title)}</h3>
+        <div class="news-meta">
+          <strong>${escapeHtml(it.source)}</strong>
+          <span>${it.timestamp ? new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Makassar", dateStyle: "medium" }).format(new Date(it.timestamp)) : ""}</span>
+        </div>
+      </a>`
+      )
+      .join("");
   }
 
   function badgeMeta(c) {
@@ -576,8 +783,8 @@
     if (!el || typeof L === "undefined") return;
 
     map = L.map(el, {
-      center: [-2.85, 122.10],
-      zoom: 10,
+      center: [-2.85, 121.45],
+      zoom: 7,
       zoomControl: false
     });
 
@@ -761,7 +968,9 @@
       const targetGrp = cat === "dicabut" ? grpDicabut : cat === "evaluasi" ? grpEval : grpResmi;
       const polys = [];
 
-      // Apply top-center classification filter
+      // Apply top-center & right-panel filters
+      if (state.mapProvFilter && c.provinsi !== state.mapProvFilter) continue;
+      if (state.mapCommFilter && (c.komoditasKategori || "nikel") !== state.mapCommFilter) continue;
       if (state.classFilter === "tidak_ilegal" && yrSt.code !== "resmi") continue;
       if (state.classFilter === "evaluasi" && yrSt.code !== "evaluasi") continue;
       if (state.classFilter === "ilegal_dicabut" && !yrSt.isIllegalVisual) continue;
@@ -792,11 +1001,14 @@
             <div class="esri-pop-body">
               <div style="margin-bottom:5px;display:flex;gap:4px;flex-wrap:wrap">
                 <span class="badge ${yrSt.cls}">${escapeHtml(yrSt.label)}</span>
+                ${commBadgeHtml(c.komoditasKategori)}
                 <span class="badge badge-dicabut">Terbit: ${escapeHtml(c.tahunTerbitIup || "-")}${c.tahunCabut ? ` · Cabut: ${c.tahunCabut}` : ""}</span>
               </div>
+              <div class="esri-pop-kv"><strong>Wilayah:</strong> ${escapeHtml(c.kabupaten || c.kecamatan)}, ${escapeHtml(c.provinsi || "Sulawesi Tengah")}</div>
               <div class="esri-pop-kv"><strong>Evaluasi Thn ${state.timelineYear}:</strong> ${escapeHtml(yrSt.detail)}</div>
               <div class="esri-pop-kv"><strong>SK IUP:</strong> <span class="mono-val">${escapeHtml(iup.nomorSk)}</span></div>
-              <div class="esri-pop-kv"><strong>Luas:</strong> ${formatHa(iup.luasHa)} ha · ${escapeHtml(c.kecamatan)}</div>
+              <div class="esri-pop-kv"><strong>Luas:</strong> ${formatHa(iup.luasHa)} ha</div>
+              <div class="esri-pop-kv"><strong>Titik GPS:</strong>${coordLinksHtml(c.center)}</div>
               <div class="esri-pop-owners"><strong>Pemilik / Saham:</strong><br/>${ownerPreview}</div>
             </div>
             <div class="esri-pop-foot">
@@ -826,6 +1038,8 @@
 
     // Illegal / Outside-IUP / Satellite Watch Zones
     for (const z of state.illegalZones) {
+      if (state.mapProvFilter && z.provinsi !== state.mapProvFilter) continue;
+      if (state.mapCommFilter && (z.komoditasKategori || "nikel") !== state.mapCommFilter) continue;
       if (state.classFilter === "tidak_ilegal" || state.classFilter === "evaluasi") continue;
       const zm = zoneBadgeMeta(z);
       const targetGrp = z.jenisKasus === "verifikasi_satelit" ? grpPantau : grpIlegal;
@@ -845,7 +1059,9 @@
           <div class="esri-pop-head ${zm.popCls}">${escapeHtml(z.badgeText)}</div>
           <div class="esri-pop-body">
             <div style="font-weight:800;margin-bottom:4px">${escapeHtml(z.nama)}</div>
+            <div style="margin-bottom:4px;display:flex;gap:4px;flex-wrap:wrap">${commBadgeHtml(z.komoditasKategori)}<span class="badge badge-dicabut">${escapeHtml(z.provinsi || "Sulawesi Tengah")}</span></div>
             <div class="esri-pop-kv"><strong>Lokasi:</strong> ${escapeHtml(z.lokasi)}</div>
+            <div class="esri-pop-kv"><strong>Titik GPS:</strong>${coordLinksHtml(z.center)}</div>
             <div class="esri-pop-kv"><strong>Rincian Luas:</strong> ${escapeHtml(z.rincianLuas)}</div>
             <div class="esri-pop-kv"><strong>Instansi:</strong> ${escapeHtml(z.instansiPenindak)}</div>
             <div class="esri-pop-kv"><strong>Tanggal:</strong> ${escapeHtml(z.tanggal)}</div>
@@ -930,7 +1146,7 @@
 
   function fitAllMorowali() {
     if (!map) return;
-    map.setView([-2.85, 122.10], 10);
+    map.setView([-2.85, 121.45], 7);
   }
 
   function focusCompanyOnMap(id) {
@@ -1065,6 +1281,7 @@
       gis: "viewGis",
       satelit: "viewSatelit",
       direktori: "viewDirektori",
+      live: "viewLive",
       denah: "viewDenah",
       panduan: "viewPanduan"
     };
@@ -1085,6 +1302,8 @@
       }, 60);
     } else if (tab === "satelit") {
       setTimeout(() => initSatCompareMap(), 60);
+    } else if (tab === "live") {
+      if (!state.liveLoaded) loadLiveMonitor(false);
     } else if (tab === "denah") {
       renderCollectiveBlueprint();
     } else if (tab === "panduan") {
@@ -1120,19 +1339,27 @@
 
     if (f === "all" || f === "ilegal") {
       for (const z of state.illegalZones) {
+        if (state.mapProvFilter && z.provinsi !== state.mapProvFilter) continue;
+        if (state.mapCommFilter && (z.komoditasKategori || "nikel") !== state.mapCommFilter) continue;
         const zm = zoneBadgeMeta(z);
         items.push(`
           <button type="button" class="idx-card" style="border-left-color:${zm.color}" data-focus-zone="${escapeHtml(z.id)}">
             <div class="idx-card-title">${escapeHtml(z.nama)}</div>
             <div class="idx-card-meta">
               <span class="badge ${zm.cls}">${escapeHtml(z.badgeText)}</span>
-              <span>${escapeHtml(z.kecamatan)}</span>
+              ${commBadgeHtml(z.komoditasKategori)}
+            </div>
+            <div class="idx-card-meta">
+              <span>${escapeHtml(z.kabupaten || z.kecamatan)}</span>
+              <span>${escapeHtml(z.provinsi === "Sulawesi Tenggara" ? "Sultra" : "Sulteng")}</span>
             </div>
           </button>`);
       }
     }
 
     for (const c of state.companies) {
+      if (state.mapProvFilter && c.provinsi !== state.mapProvFilter) continue;
+      if (state.mapCommFilter && (c.komoditasKategori || "nikel") !== state.mapCommFilter) continue;
       if (f !== "all" && f !== "ilegal" && c.kategoriHukum !== f) continue;
       if (f === "ilegal") continue;
       const bm = badgeMeta(c);
@@ -1142,12 +1369,16 @@
           <div class="idx-card-title">${escapeHtml(c.nama)}</div>
           <div class="idx-card-meta">
             <span class="badge ${bm.cls}">${escapeHtml(bm.label)}</span>
+            ${commBadgeHtml(c.komoditasKategori)}
+          </div>
+          <div class="idx-card-meta">
+            <span>${escapeHtml(c.kabupaten || c.kecamatan)}</span>
             <span class="mono-val">${formatHa(c.totalLuasHa)} ha</span>
           </div>
         </button>`);
     }
 
-    host.innerHTML = items.join("") || `<p class="muted small-text">Tidak ada item.</p>`;
+    host.innerHTML = items.join("") || `<p class="muted small-text">Tidak ada item sesuai filter.</p>`;
   }
 
   // ---- Attribute Table Drawer ----
@@ -1215,7 +1446,9 @@
   function applyFilters() {
     const q = state.search.trim().toLowerCase();
     const list = state.companies.filter((c) => {
-      if (state.kecamatan && !(c.kecamatanList || [c.kecamatan]).some((k) => k.includes(state.kecamatan))) return false;
+      if (state.provinsiFilter && c.provinsi !== state.provinsiFilter) return false;
+      if (state.komoditasFilter && (c.komoditasKategori || "nikel") !== state.komoditasFilter) return false;
+      if (state.kecamatan && c.kabupaten !== state.kecamatan && !(c.kecamatanList || [c.kecamatan]).some((k) => k.includes(state.kecamatan))) return false;
       if (state.statusFilter && c.kategoriHukum !== state.statusFilter) return false;
       if (state.ownership === "publik" && !c.kepemilikanPublik) return false;
       if (state.ownership === "tertutup" && c.kepemilikanPublik) return false;
@@ -1223,6 +1456,9 @@
         const hay = [
           c.nama,
           c.subJudul,
+          c.provinsi,
+          c.kabupaten,
+          c.komoditas,
           c.kecamatan,
           c.lokasiLengkap,
           c.statusCnc,
@@ -1283,7 +1519,7 @@
                 <span class="co-dot" style="background:${escapeHtml(c.kategoriHukum === "dicabut" ? "#475569" : c.warna)}"></span>
                 <div>
                   <div class="co-name">${escapeHtml(c.nama)}</div>
-                  <div class="co-sub">${escapeHtml(c.subJudul || c.komoditas)}</div>
+                  <div class="co-sub">${commBadgeHtml(c.komoditasKategori)} ${escapeHtml(c.subJudul || c.komoditas)}</div>
                 </div>
               </div>
             </td>
@@ -1292,7 +1528,7 @@
               <div><strong>Terbit:</strong> ${escapeHtml(c.tahunTerbitIup || "-")}</div>
               ${c.tahunCabut ? `<div style="color:#dc2626"><strong>Cabut:</strong> ${c.tahunCabut}</div>` : `<div class="co-sub">Aktif / Cek MODI</div>`}
             </td>
-            <td><strong>${escapeHtml(c.kecamatan)}</strong><div class="co-sub">${escapeHtml(truncate(c.lokasiLengkap, 46))}</div></td>
+            <td><strong>${escapeHtml(c.kabupaten || c.kecamatan)}</strong><div class="co-sub">${escapeHtml(c.provinsi || "Sulawesi Tengah")}</div>${coordLinksHtml(c.center)}</td>
             <td>${iupsHtml}</td>
             <td class="num-col"><strong>${formatHa(c.totalLuasHa)}</strong></td>
             <td style="font-size:0.74rem">${ownersHtml}</td>
@@ -1346,13 +1582,18 @@
           <article class="illegal-card type-${escapeHtml(z.jenisKasus)}">
             <div class="illegal-card-head">
               <div>
-                <span class="badge ${zm.cls}">${escapeHtml(z.badgeText)}</span>
+                <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:3px">
+                  <span class="badge ${zm.cls}">${escapeHtml(z.badgeText)}</span>
+                  ${commBadgeHtml(z.komoditasKategori)}
+                  <span class="badge badge-dicabut">${escapeHtml(z.provinsi || "Sulawesi Tengah")}</span>
+                </div>
                 <h3>${escapeHtml(z.nama)}</h3>
               </div>
               <span class="mono-val" style="font-size:0.74rem;color:#666;white-space:nowrap">${escapeHtml(z.tanggal)}</span>
             </div>
             <div class="il-kv"><strong>Status Verifikasi:</strong> ${escapeHtml(z.statusVerifikasi)}</div>
             <div class="il-kv"><strong>Lokasi:</strong> ${escapeHtml(z.lokasi)}</div>
+            <div class="il-kv"><strong>Titik GPS:</strong>${coordLinksHtml(z.center)}</div>
             <div class="il-kv"><strong>Luas / Rincian:</strong> ${escapeHtml(z.rincianLuas)}</div>
             <div class="il-kv"><strong>Pihak Terkait:</strong> ${escapeHtml(z.pihakTerkait)}</div>
             <div class="il-kv"><strong>Modus / Temuan:</strong> ${escapeHtml(z.modus)}</div>
@@ -1447,7 +1688,8 @@
     if (kecHost) {
       const agg = new Map();
       for (const c of state.companies) {
-        const key = c.kecamatan || "Lainnya";
+        const provShort = c.provinsi === "Sulawesi Tenggara" ? "Sultra" : "Sulteng";
+        const key = `${c.kabupaten || c.kecamatan || "Lainnya"} (${provShort})`;
         const cur = agg.get(key) || { resmi: 0, eval: 0, dicabut: 0, total: 0, count: 0 };
         cur.count += 1;
         cur.total += Number(c.totalLuasHa) || 0;
@@ -1608,7 +1850,7 @@
     badge.className = `badge ${bm.cls}`;
     badge.textContent = `${bm.label} · ${c.statusCnc || c.statusOperasi}`;
     document.getElementById("detailModalTitle").textContent = c.nama;
-    document.getElementById("detailModalSub").textContent = `${c.lokasiLengkap} · Kantor: ${c.kantorPusat || "-"}`;
+    document.getElementById("detailModalSub").textContent = `${c.kabupaten || c.kecamatan}, ${c.provinsi || "Sulawesi Tengah"} · Komoditas: ${c.komoditas || "-"} · Kantor: ${c.kantorPusat || "-"}`;
 
     const svgMarkup = buildCompanyBlueprintSvg(c);
     const iupsHtml = (c.daftarIup || [])
@@ -1658,7 +1900,11 @@
           ${c.catatanManajemen ? `<p class="small-text muted" style="margin:8px 0 0">${escapeHtml(c.catatanManajemen)}</p>` : ""}
         </div>
         <div class="detail-box detail-box-full">
-          <h4>Catatan &amp; Sumber Rujukan</h4>
+          <h4>Titik Koordinat, Akurasi &amp; Sumber Rujukan</h4>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">
+            <span class="small-text"><strong>Akurasi:</strong> ${escapeHtml(c.akurasiKoordinat || "Referensi Desa/Kecamatan")}</span>
+            ${coordLinksHtml(c.center)}
+          </div>
           <p class="small-text" style="margin:0 0 6px">${escapeHtml(c.catatan || "-")}</p>
           <div style="display:flex;gap:5px;flex-wrap:wrap">
             ${(c.sumber || []).map((s) => `<span class="badge badge-dicabut">${escapeHtml(s)}</span>`).join("")}
@@ -1796,6 +2042,64 @@
       document.getElementById("btnReopenDock").classList.remove("hidden");
     });
     document.getElementById("btnReopenDock").addEventListener("click", () => openSideTab("layers"));
+
+    // Province quick chips on map
+    document.querySelectorAll("[data-prov-filter]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.mapProvFilter = btn.dataset.provFilter;
+        document.querySelectorAll("[data-prov-filter]").forEach((b) => b.classList.toggle("active", b === btn));
+        renderMainMapLayers();
+        renderSideIndexList();
+        if (map) {
+          if (state.mapProvFilter === "Sulawesi Tengah") map.setView([-1.65, 121.0], 7);
+          else if (state.mapProvFilter === "Sulawesi Tenggara") map.setView([-4.15, 122.1], 8);
+          else map.setView([-2.85, 121.45], 7);
+        }
+      });
+    });
+
+    // Commodity quick chips inside Right Dock
+    document.querySelectorAll("[data-comm-filter]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.mapCommFilter = btn.dataset.commFilter;
+        document.querySelectorAll("[data-comm-filter]").forEach((b) => b.classList.toggle("active", b === btn));
+        renderMainMapLayers();
+        renderSideIndexList();
+        showToast(`Komoditas: ${btn.textContent.trim()}`);
+      });
+    });
+
+    // Region jump buttons inside Right Dock
+    document.querySelectorAll("[data-region-jump]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const reg = REGION_BOUNDS[btn.dataset.regionJump];
+        if (reg && map) map.setView(reg.center, reg.zoom);
+      });
+    });
+
+    // Live Monitor Refresh & News Filters
+    document.getElementById("btnRefreshLive")?.addEventListener("click", () => loadLiveMonitor(true));
+    document.querySelectorAll("[data-news-filter]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.liveNewsFilter = btn.dataset.newsFilter;
+        document.querySelectorAll("[data-news-filter]").forEach((b) => b.classList.toggle("active", b === btn));
+        renderLiveNews();
+      });
+    });
+
+    // Directory Province & Commodity dropdowns
+    document.getElementById("filterProvinsi")?.addEventListener("change", (e) => {
+      state.provinsiFilter = e.target.value;
+      populateKecamatanOptions();
+      applyFilters();
+    });
+    document.getElementById("filterKomoditas")?.addEventListener("change", (e) => {
+      state.komoditasFilter = e.target.value;
+      applyFilters();
+    });
+
+    // Dynamic GeoJSON export
+    document.getElementById("btnAttrExportGeojson")?.addEventListener("click", exportAllGeojson);
 
     // Quick Classification Filter Chips on map top-center
     document.querySelectorAll("[data-class-filter]").forEach((btn) => {
@@ -1994,16 +2298,19 @@
       state.statusFilter = e.target.value;
       applyFilters();
     });
-    document.getElementById("filterOwnership").addEventListener("change", (e) => {
+    document.getElementById("filterOwnership")?.addEventListener("change", (e) => {
       state.ownership = e.target.value;
       applyFilters();
     });
     document.getElementById("btnResetFilters").addEventListener("click", () => {
-      state.search = ""; state.kecamatan = ""; state.statusFilter = ""; state.ownership = "";
+      state.search = ""; state.provinsiFilter = ""; state.komoditasFilter = ""; state.kecamatan = ""; state.statusFilter = ""; state.ownership = "";
       document.getElementById("searchInput").value = "";
+      if (document.getElementById("filterProvinsi")) document.getElementById("filterProvinsi").value = "";
+      if (document.getElementById("filterKomoditas")) document.getElementById("filterKomoditas").value = "";
+      populateKecamatanOptions();
       document.getElementById("filterKecamatan").value = "";
       document.getElementById("filterStatus").value = "";
-      document.getElementById("filterOwnership").value = "";
+      if (document.getElementById("filterOwnership")) document.getElementById("filterOwnership").value = "";
       applyFilters();
     });
     document.getElementById("btnExportCsv").addEventListener("click", () => exportCompaniesCsv(state.filtered));
@@ -2058,13 +2365,24 @@
       e.preventDefault();
       const fd = new FormData(e.target);
       const nama = String(fd.get("nama") || "").trim();
+      const provinsi = String(fd.get("provinsi") || "Sulawesi Tengah");
+      const komoditasKategori = String(fd.get("komoditasKategori") || "nikel");
+      const komoditasLabel = { nikel: "Nikel", emas: "Emas", aspal: "Aspal (Asbuton)", batuan: "Batuan / MBLB" }[komoditasKategori] || "Nikel";
       const kecamatan = String(fd.get("kecamatan") || "Bahodopi");
       const desa = String(fd.get("desa") || "").trim();
       const nomorSk = String(fd.get("nomorSk") || "").trim();
       const luasHa = Number(fd.get("luasHa")) || 100;
       const statusTag = String(fd.get("statusTag") || "aktif");
       const kategoriHukum = statusTag === "dicabut" ? "dicabut" : statusTag === "evaluasi" ? "evaluasi" : "resmi";
-      const anchor = KECAMATAN_ANCHORS[kecamatan] || [-2.85, 122.10];
+      const anchorMap = {
+        ...KECAMATAN_ANCHORS,
+        "Mantikulore (Palu)": [-0.8827, 119.9169],
+        "Kasimbar (Parimo)": [-0.14503, 120.03081],
+        "Molawe (Konut)": [-3.6127, 122.1956],
+        "Pomalaa (Kolaka)": [-4.177, 121.6178],
+        "Lasalimu / Lawele": [-5.2688, 122.9496]
+      };
+      const anchor = anchorMap[kecamatan] || (provinsi === "Sulawesi Tenggara" ? [-3.95, 122.1] : [-2.85, 122.10]);
       const cLat = anchor[0] + (Math.random() - 0.5) * 0.03;
       const cLng = anchor[1] + (Math.random() - 0.5) * 0.03;
       const d = Math.max(0.008, Math.min(0.05, Math.sqrt(luasHa / 100) * 0.004));
@@ -2074,16 +2392,23 @@
         subJudul: `Input Lokal · ${desa}`,
         singkatan: nama.replace(/[^A-Z]/g, "").slice(0, 4) || "LOK",
         warna: kategoriHukum === "dicabut" ? "#475569" : kategoriHukum === "evaluasi" ? "#d97706" : "#0284c7",
+        provinsi,
+        kabupaten: kecamatan,
         kecamatan,
         kecamatanList: [kecamatan],
-        lokasiLengkap: `${desa}, Kec. ${kecamatan}, Kab. Morowali`,
+        lokasiLengkap: `${desa}, ${kecamatan}, ${provinsi}`,
         kantorPusat: "Input lokal pengguna",
-        komoditas: "Nikel",
+        komoditas: komoditasLabel,
+        komoditasKategori,
         jenisIzin: statusTag === "iupk" ? "IUPK" : "IUP OP",
         statusOperasi: badgeMeta({ kategoriHukum, statusTag }).label,
         statusTag,
         kategoriHukum,
+        tahunTerbitIup: 2026,
+        tahunCabut: statusTag === "dicabut" ? 2026 : null,
+        cekTahunPra: 2025,
         statusCnc: "Input Lokal (Verifikasi MODI)",
+        akurasiKoordinat: "Jangkar Kecamatan (Input Lokal)",
         totalLuasHa: luasHa,
         center: [cLat, cLng],
         daftarIup: [
@@ -2207,6 +2532,16 @@
         showToast(`Timeline diarahkan ke Tahun ${yr} untuk cek bukaan lahan sebelum/pasca izin.`);
         return;
       }
+      const copyCoord = e.target.closest("[data-copy-coord]");
+      if (copyCoord) {
+        e.stopPropagation();
+        const txt = copyCoord.dataset.copyCoord;
+        navigator.clipboard?.writeText(txt).then(
+          () => showToast(`Koordinat disalin: ${txt}`),
+          () => showToast(`Koordinat: ${txt}`)
+        );
+        return;
+      }
       const delF = e.target.closest("[data-del-finding]");
       if (delF) {
         state.findings = state.findings.filter((x) => x.id !== delF.dataset.delFinding);
@@ -2235,6 +2570,7 @@
   // ---- Boot ----
   document.addEventListener("DOMContentLoaded", () => {
     initData();
+    populateKecamatanOptions();
     initMainMap();
     updateTimelineStats();
     renderSideIndexList();
@@ -2244,5 +2580,10 @@
     renderGuideAndSources();
     applyFilters();
     bindEvents();
+    startWitaClock();
+    // Auto-refresh live monitor feed every 5 minutes if user opened the tab
+    setInterval(() => {
+      if (state.liveLoaded) loadLiveMonitor(false);
+    }, 300000);
   });
 })();

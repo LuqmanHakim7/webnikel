@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>WebNikel Morowali — Portal GIS IUP Nikel (Resmi, Dicabut &amp; Pantauan Satelit)</title>
-  <meta name="description" content="Portal WebGIS bergaya MOMI Minerba ESDM untuk memantau IUP nikel resmi, IUP dicabut, penindakan tambang ilegal/luar IUP, dan pengecekan bukaan lahan via citra satelit di Kabupaten Morowali, Sulawesi Tengah." />
+  <title>ESDM One Map · WebNikel &amp; Tambang Sulawesi (Sulteng &amp; Sultra Real-time)</title>
+  <meta name="description" content="Portal WebGIS interaktif seluruh tambang (nikel, emas, aspal, batuan/MBLB) di Sulawesi Tengah dan Sulawesi Tenggara. Klasifikasi resmi vs ilegal, timeline citra satelit 2016–2026, koordinat akurat, dan pemantauan berita real-time." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -28,8 +28,8 @@
           </svg>
         </div>
         <div class="momi-brand-text">
-          <span class="momi-brand-title">ESDM One Map · <span class="momi-brand-accent">WebNikel Morowali</span></span>
-          <span class="momi-brand-sub">Mineral &amp; Nikel · Klasifikasi IUP Resmi, Dicabut &amp; Ilegal (Timeline 2016–2026)</span>
+          <span class="momi-brand-title">ESDM One Map · <span class="momi-brand-accent">Tambang Sulawesi</span></span>
+          <span class="momi-brand-sub">Sulteng &amp; Sultra · Nikel, Emas, Aspal &amp; Batuan · Live</span>
         </div>
       </a>
     </div>
@@ -53,8 +53,12 @@
         <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8">
           <path d="M4 5h12M4 10h12M4 15h8" stroke-linecap="round" />
         </svg>
-        <span>Resmi vs Ilegal</span>
+        <span>Direktori</span>
         <span class="nav-pill-alert" id="navIllegalCount">0</span>
+      </button>
+      <button class="momi-nav-btn" type="button" data-portal-tab="live">
+        <span class="live-dot-nav"></span>
+        <span>Pantau Live</span>
       </button>
       <button class="momi-nav-btn" type="button" data-portal-tab="denah">
         <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8">
@@ -73,6 +77,10 @@
     </nav>
 
     <div class="momi-header-right">
+      <button id="btnLiveClockPill" class="live-clock-pill" type="button" data-portal-tab="live" title="Status Real-time & Waktu WITA (Klik untuk membuka Pantau Live)">
+        <span class="pulse-live"></span>
+        <span id="headerWitaClock">LIVE · --:--</span>
+      </button>
       <button id="btnHdrAdd" class="hdr-icon-btn" type="button" title="Tambah Data Perusahaan / Temuan">
         <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M10 4v12M4 10h12" stroke-linecap="round" />
@@ -211,6 +219,10 @@
                 <div class="bm-thumb bm-s2-18"></div>
                 <span>Sentinel-2 (2016)</span>
               </button>
+              <button class="bm-card" type="button" data-basemap="gibs_daily">
+                <div class="bm-thumb bm-gibs"></div>
+                <span>NASA Harian (Live)</span>
+              </button>
               <button class="bm-card" type="button" data-basemap="topo">
                 <div class="bm-thumb bm-topo"></div>
                 <span>Topografi SRTM</span>
@@ -232,21 +244,25 @@
           </div>
         </div>
 
-        <!-- Compact Quick Classification Chips (Top-Center/Left-Offset, desktop friendly) -->
-        <div class="gis-summary-chips" aria-label="Klasifikasi tampilan IUP">
-          <button class="sum-chip active" type="button" data-class-filter="all">
-            Semua
-          </button>
-          <button class="sum-chip chip-resmi" type="button" data-class-filter="tidak_ilegal">
-            <span class="dot"></span><strong id="chipResmiCount">10</strong> Tidak Ilegal
-          </button>
-          <button class="sum-chip chip-eval" type="button" data-class-filter="evaluasi">
-            <span class="dot"></span><strong id="chipEvalCount">9</strong> Evaluasi/PPKH
-          </button>
-          <button class="sum-chip chip-illegal" type="button" data-class-filter="ilegal_dicabut">
-            <span class="dot"></span><strong id="chipIlegalCount">13</strong> Ilegal/Dicabut
-          </button>
-          <span class="sum-chip-static" title="Jumlah IUP Dicabut (BKPM 2022)"><strong id="chipDicabutCount">5</strong> Dicabut</span>
+        <!-- Compact Quick Classification Chips (Province + Status) -->
+        <div class="gis-summary-chips" aria-label="Filter cepat wilayah dan status">
+          <div class="chip-grp">
+            <button class="sum-chip active" type="button" data-prov-filter="">Sulteng+Sultra</button>
+            <button class="sum-chip" type="button" data-prov-filter="Sulawesi Tengah">Sulteng</button>
+            <button class="sum-chip" type="button" data-prov-filter="Sulawesi Tenggara">Sultra</button>
+          </div>
+          <div class="chip-grp">
+            <button class="sum-chip active" type="button" data-class-filter="all">Semua</button>
+            <button class="sum-chip chip-resmi" type="button" data-class-filter="tidak_ilegal">
+              <span class="dot"></span><strong id="chipResmiCount">0</strong> Resmi
+            </button>
+            <button class="sum-chip chip-eval" type="button" data-class-filter="evaluasi">
+              <span class="dot"></span><strong id="chipEvalCount">0</strong> Evaluasi
+            </button>
+            <button class="sum-chip chip-illegal" type="button" data-class-filter="ilegal_dicabut">
+              <span class="dot"></span><strong id="chipIlegalCount">0</strong> Ilegal/Cabut
+            </button>
+          </div>
         </div>
 
         <!-- Bottom-Left Vertical Stack (MOMI style: Fullscreen, My Location, Home, Zoom +/-) -->
@@ -328,7 +344,7 @@
               </div>
               <div class="attr-toolbar-right">
                 <button id="btnAttrExportCsv" class="btn-esdm-outline btn-xs" type="button">Ekspor CSV</button>
-                <a href="data/morowali-iup.geojson" download="morowali-iup-lengkap.geojson" class="btn-esdm-outline btn-xs">Unduh GeoJSON</a>
+                <button id="btnAttrExportGeojson" class="btn-esdm-outline btn-xs" type="button">Unduh GeoJSON</button>
               </div>
             </div>
             <div class="attr-table-scroll">
@@ -372,7 +388,25 @@
                 </span>
               </label>
 
-              <div class="layer-section-label">Lapisan Data Spasial IUP</div>
+              <div class="layer-section-label">Filter Cepat Komoditas &amp; Wilayah</div>
+              <div class="comm-filter-row">
+                <button class="f-pill active" type="button" data-comm-filter="">Semua</button>
+                <button class="f-pill" type="button" data-comm-filter="nikel">Nikel</button>
+                <button class="f-pill" type="button" data-comm-filter="emas">Emas</button>
+                <button class="f-pill" type="button" data-comm-filter="aspal">Aspal</button>
+                <button class="f-pill" type="button" data-comm-filter="batuan">Batuan</button>
+              </div>
+              <div class="region-jump-row">
+                <button type="button" class="rj-btn" data-region-jump="all">Semua Pulau</button>
+                <button type="button" class="rj-btn" data-region-jump="morowali">Morowali</button>
+                <button type="button" class="rj-btn" data-region-jump="morut">Morut</button>
+                <button type="button" class="rj-btn" data-region-jump="palu">Palu/Parimo</button>
+                <button type="button" class="rj-btn" data-region-jump="konut">Konawe Ut.</button>
+                <button type="button" class="rj-btn" data-region-jump="kolaka">Kolaka</button>
+                <button type="button" class="rj-btn" data-region-jump="buton">Buton/Kabaena</button>
+              </div>
+
+              <div class="layer-section-label" style="margin-top:8px">Lapisan Data Spasial IUP</div>
               <label class="layer-item">
                 <input type="checkbox" id="lyrResmi" checked />
                 <span class="swatch sw-resmi"></span>
@@ -513,8 +547,8 @@
                     <path d="M16 2.5V16M16 16L28.5 9.5M16 16L3.5 9.5M16 16V29.5" stroke="#8B4513" stroke-width="1.4" />
                   </svg>
                 </div>
-                <h3>WebNikel Morowali</h3>
-                <p>Portal GIS IUP Nikel Kabupaten Morowali</p>
+                <h3>Tambang Sulawesi GIS</h3>
+                <p>Portal GIS Multi-Komoditas · Sulteng &amp; Sultra</p>
               </div>
               <p class="small-p">
                 Antarmuka disesuaikan dengan portal resmi <strong>Minerba One Map Indonesia (MOMI)</strong> &amp; <strong>ESDM One Map</strong> untuk memudahkan pemantauan izin resmi vs aktivitas ilegal / tidak terdaftar.
@@ -526,7 +560,7 @@
                 <span>Status Poligon:</span> <strong>Sketsa Ilustratif</strong>
               </div>
               <div class="info-kv">
-                <span>Citra Pembanding:</span> <strong>Sentinel-2 (2020/2024) &amp; Esri</strong>
+                <span>Citra Pembanding:</span> <strong>Sentinel-2 (2016–2025), Esri &amp; NASA GIBS</strong>
               </div>
               <div class="info-links">
                 <a href="https://momi.minerba.esdm.go.id/gisportal/home/" target="_blank" rel="noopener">Portal Resmi MOMI ESDM &#8599;</a>
@@ -557,11 +591,12 @@
             </p>
           </div>
           <div class="hero-quick-jumps">
-            <span class="qj-label">Lompat ke Lokasi Hotspot:</span>
-            <button class="btn-hero-chip" type="button" data-sat-jump="-3.068,122.214,13">Bukaan Luar IUP BMU (Laroenai)</button>
-            <button class="btn-hero-chip" type="button" data-sat-jump="-2.875,122.025,12">Hulu DAS Bahodopi</button>
-            <button class="btn-hero-chip" type="button" data-sat-jump="-2.826,122.150,12">Koridor PT IMIP / Fatufia</button>
-            <button class="btn-hero-chip" type="button" data-sat-jump="-2.742,122.058,12">Koridor Lele – Dampala (DSMI)</button>
+            <span class="qj-label">Lompat ke Lokasi Hotspot (Sulteng &amp; Sultra):</span>
+            <button class="btn-hero-chip" type="button" data-sat-jump="-3.068,122.214,13">Morowali — Luar IUP BMU</button>
+            <button class="btn-hero-chip" type="button" data-sat-jump="-3.54,122.22,12">Konut — Blok Mandiodo (Sultra)</button>
+            <button class="btn-hero-chip" type="button" data-sat-jump="-0.885,119.919,13">Palu — Emas Poboya / PETI</button>
+            <button class="btn-hero-chip" type="button" data-sat-jump="-4.74,122.0022,12">Bombana — PETI Rarowatu</button>
+            <button class="btn-hero-chip" type="button" data-sat-jump="-5.2688,122.9496,12">Buton — Aspal Lawele</button>
           </div>
         </div>
       </div>
@@ -676,9 +711,9 @@
         <div class="portal-container hero-band-inner">
           <div>
             <span class="hero-eyebrow">Transparansi Perizinan &amp; Penegakan Hukum</span>
-            <h1>Daftar IUP Resmi, Dicabut &amp; Kasus Ilegal / Luar IUP</h1>
+            <h1>Daftar IUP Resmi, Dicabut &amp; Kasus Ilegal (Sulteng &amp; Sultra)</h1>
             <p>
-              Data dipisahkan secara tegas antara <strong>IUP Resmi Aktif</strong>, <strong>IUP Resmi dengan Catatan Evaluasi/PPKH</strong>, <strong>IUP Dicabut BKPM/ESDM (2022)</strong>, dan <strong>Kasus Penindakan Tanpa PPKH / Luar IUP / Tanpa RKAB / Pemalsuan SK</strong>.
+              Mencakup <strong>Nikel, Emas, Aspal (Asbuton), dan Batuan/MBLB</strong> di Sulawesi Tengah &amp; Sulawesi Tenggara. Data dipisahkan tegas antara <strong>IUP Resmi Aktif</strong>, <strong>Evaluasi/PPKH</strong>, <strong>IUP Dicabut (2022)</strong>, dan <strong>Kasus Penindakan / PETI</strong>.
             </p>
           </div>
           <div class="hero-kpi-strip">
@@ -763,30 +798,31 @@
 
         <!-- Pane A: Official + Eval + Revoked Directory -->
         <div id="dirPaneIup" class="momi-card">
-          <div class="filter-bar">
-            <input id="searchInput" class="momi-input" type="search" placeholder="Cari nama PT, SK IUP, SK Pencabutan, desa, atau pemilik..." />
+          <div class="filter-bar filter-bar-wide">
+            <input id="searchInput" class="momi-input" type="search" placeholder="Cari PT, SK IUP, SK Pencabutan, desa, kabupaten, atau komoditas..." />
+            <select id="filterProvinsi" class="momi-select">
+              <option value="">Semua Provinsi</option>
+              <option value="Sulawesi Tengah">Sulawesi Tengah</option>
+              <option value="Sulawesi Tenggara">Sulawesi Tenggara</option>
+            </select>
+            <select id="filterKomoditas" class="momi-select">
+              <option value="">Semua Komoditas</option>
+              <option value="nikel">Nikel</option>
+              <option value="emas">Emas</option>
+              <option value="aspal">Aspal (Asbuton)</option>
+              <option value="batuan">Batuan / MBLB</option>
+            </select>
             <select id="filterKecamatan" class="momi-select">
-              <option value="">Semua Kecamatan</option>
-              <option value="Bahodopi">Bahodopi</option>
-              <option value="Bungku Pesisir">Bungku Pesisir</option>
-              <option value="Bungku Timur">Bungku Timur</option>
-              <option value="Bungku Tengah">Bungku Tengah</option>
-              <option value="Witaponda">Witaponda</option>
-              <option value="Petasia (Morut)">Petasia (Morut)</option>
+              <option value="">Semua Kab./Kecamatan</option>
             </select>
             <select id="filterStatus" class="momi-select">
               <option value="">Semua Status</option>
-              <option value="resmi">IUP Resmi Aktif (IUPK &amp; OP)</option>
-              <option value="evaluasi">Catatan Evaluasi / Penindakan</option>
+              <option value="resmi">Tidak Ilegal (Resmi)</option>
+              <option value="evaluasi">Evaluasi / Penindakan</option>
               <option value="dicabut">IUP Dicabut (2022)</option>
             </select>
-            <select id="filterOwnership" class="momi-select">
-              <option value="">Semua Kepemilikan</option>
-              <option value="publik">Pemilik Tercatat Publik</option>
-              <option value="tertutup">Tertutup / Perlu AHU</option>
-            </select>
             <button id="btnResetFilters" class="btn-esdm-outline" type="button">Reset</button>
-            <button id="btnExportCsv" class="btn-esdm-primary" type="button">Ekspor CSV</button>
+            <button id="btnExportCsv" class="btn-esdm-primary" type="button">CSV</button>
           </div>
 
           <div class="dir-view-meta">
@@ -840,15 +876,75 @@
       </div>
     </section>
 
+    <!-- ==================== VIEW 3B: PANTAU LIVE (REAL-TIME NEWS & PORTAL STATUS) ==================== -->
+    <section id="viewLive" class="portal-view hidden" aria-label="Pemantauan Real-time Tambang Sulteng dan Sultra">
+      <div class="momi-hero-band">
+        <div class="portal-container hero-band-inner">
+          <div>
+            <span class="hero-eyebrow"><span class="pulse-live inline"></span> Pemantauan Data Real-time · Auto-Refresh 5 Menit</span>
+            <h1>Live Monitor Tambang Sulawesi Tengah &amp; Sulawesi Tenggara</h1>
+            <p>
+              Menampilkan <strong>berita penindakan &amp; perizinan tambang terbaru secara langsung</strong> (RSS publik via serverless Vercel), <strong>status akses portal resmi ESDM &amp; satelit</strong>, serta citra satelit regional harian <strong>NASA GIBS</strong>.
+            </p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <button id="btnRefreshLive" class="btn-esdm-gold" type="button">&#8635; Refresh Sekarang</button>
+            <span id="liveLastSync" class="live-sync-badge">Menunggu sinkronisasi...</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="portal-container view-pad">
+        <!-- Service Health Strip -->
+        <div class="momi-card">
+          <div class="momi-card-head">
+            <div>
+              <h2>Status Koneksi Portal Resmi ESDM &amp; Citra Satelit (Live)</h2>
+              <p class="muted" id="liveStatusNote">Mengecek koneksi ke MODI, MOMI, Geoportal ESDM, Esri, EOX Sentinel-2, dan NASA GIBS...</p>
+            </div>
+            <span id="liveServiceSummary" class="badge badge-resmi">Mengecek...</span>
+          </div>
+          <div id="liveServicesGrid" class="live-services-grid"></div>
+        </div>
+
+        <!-- Live News Feed -->
+        <div class="momi-card">
+          <div class="momi-card-head">
+            <div>
+              <h2>Umpan Berita Tambang &amp; Penindakan Terbaru (Sulteng &amp; Sultra)</h2>
+              <p class="muted">Diambil langsung dari Google News RSS Bahasa Indonesia melalui <code>/api/live-news</code>.</p>
+            </div>
+            <div class="live-news-filters">
+              <button class="f-pill active" type="button" data-news-filter="all">Semua</button>
+              <button class="f-pill" type="button" data-news-filter="Sulawesi Tengah">Sulteng</button>
+              <button class="f-pill" type="button" data-news-filter="Sulawesi Tenggara">Sultra</button>
+              <button class="f-pill" type="button" data-news-filter="Penindakan / Ilegal">Penindakan / Ilegal</button>
+              <button class="f-pill" type="button" data-news-filter="Nikel">Nikel</button>
+              <button class="f-pill" type="button" data-news-filter="Emas">Emas</button>
+              <button class="f-pill" type="button" data-news-filter="Aspal">Aspal</button>
+            </div>
+          </div>
+          <div id="liveNewsList" class="live-news-grid">
+            <p class="muted small-text" style="padding:16px">Memuat berita real-time...</p>
+          </div>
+        </div>
+
+        <div class="illegal-disclaimer">
+          <strong>Transparansi Sumber Data Real-time:</strong>
+          Data <em>SK IUP / RKAB / kadastral WIUP</em> resmi tetap berada di sistem internal Kementerian ESDM (memerlukan autentikasi/token). Portal ini menyajikan <strong>umpan berita real-time</strong>, <strong>status akses portal &amp; satelit live</strong>, serta <strong>citra satelit harian NASA GIBS</strong> untuk membantu pemantauan cepat.
+        </div>
+      </div>
+    </section>
+
     <!-- ==================== VIEW 4: DENAH SKETSA BLUEPRINT ==================== -->
     <section id="viewDenah" class="portal-view hidden" aria-label="Denah Gambar Sketsa IUP Blueprint">
       <div class="momi-hero-band">
         <div class="portal-container hero-band-inner">
           <div>
             <span class="hero-eyebrow">Lembar Blueprint SVG</span>
-            <h1>Denah Gambar Sketsa IUP &amp; Struktur Pemilik</h1>
+            <h1>Denah Gambar Sketsa IUP &amp; Struktur Pemilik (Sulteng &amp; Sultra)</h1>
             <p>
-              Sketsa poligon WIUP/IUP per perusahaan lengkap dengan nomor SK, luas hektare, status izin (Resmi / Evaluasi / Dicabut), serta informasi pemilik saham. Klik kartu perusahaan untuk memperbesar &amp; mengunduh SVG satuan.
+              Sketsa poligon WIUP/IUP lintas komoditas (Nikel, Emas, Aspal, Batuan/MBLB) lengkap dengan nomor SK, luas hektare, status izin (Resmi / Evaluasi / Dicabut), serta informasi pemilik saham. Klik kartu perusahaan untuk memperbesar &amp; mengunduh SVG satuan.
             </p>
           </div>
           <button id="btnDownloadAllBlueprint" class="btn-esdm-gold" type="button">Unduh Denah Kolektif (SVG)</button>
@@ -869,7 +965,7 @@
             <span class="hero-eyebrow">Statistik &amp; Rujukan Validasi</span>
             <h1>Analitik Konsesi &amp; Portal Resmi Pemerintah</h1>
             <p>
-              Ringkasan luas wilayah IUP resmi vs evaluasi vs dicabut per kecamatan, serta tautan resmi untuk verifikasi akhir batas kadastral, status RKAB, dan pelaporan tambang ilegal.
+              Ringkasan luas wilayah IUP resmi vs evaluasi vs dicabut per kabupaten/kota di Sulawesi Tengah &amp; Sulawesi Tenggara, serta tautan resmi untuk verifikasi akhir batas kadastral, status RKAB, dan pelaporan tambang ilegal.
             </p>
           </div>
         </div>
@@ -888,7 +984,7 @@
           <div class="momi-card">
             <div class="momi-card-head">
               <div>
-                <h2>Distribusi per Kecamatan</h2>
+                <h2>Distribusi per Kabupaten / Kota (Sulteng &amp; Sultra)</h2>
                 <p class="muted">Akumulasi luas hektare berdasarkan status IUP resmi, evaluasi, dan dicabut.</p>
               </div>
             </div>
@@ -911,8 +1007,8 @@
       <footer class="momi-footer">
         <div class="portal-container momi-footer-inner">
           <div>
-            <strong>WebNikel Morowali — Portal GIS IUP Nikel</strong>
-            <div class="momi-footer-sub">Adaptasi antarmuka Minerba One Map Indonesia (MOMI) · Kabupaten Morowali, Sulawesi Tengah</div>
+            <strong>ESDM One Map · Tambang Sulawesi GIS</strong>
+            <div class="momi-footer-sub">Adaptasi antarmuka Geoportal ESDM / MOMI · Sulawesi Tengah &amp; Sulawesi Tenggara (Nikel, Emas, Aspal, Batuan/MBLB)</div>
           </div>
           <div class="momi-footer-note">
             Poligon bersifat sketsa ilustratif berbasis koordinat desa &amp; luas publik. Verifikasi batas kadastral resmi di <strong>momi.minerba.esdm.go.id</strong>.
@@ -954,14 +1050,35 @@
           <input name="nama" required placeholder="Contoh: PT Nikel Nusantara Morowali" />
         </label>
         <label class="field">
-          <span>Kecamatan *</span>
+          <span>Provinsi *</span>
+          <select name="provinsi" required>
+            <option value="Sulawesi Tengah">Sulawesi Tengah</option>
+            <option value="Sulawesi Tenggara">Sulawesi Tenggara</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Komoditas *</span>
+          <select name="komoditasKategori" required>
+            <option value="nikel">Nikel</option>
+            <option value="emas">Emas</option>
+            <option value="aspal">Aspal (Asbuton)</option>
+            <option value="batuan">Batuan / MBLB</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Kecamatan / Wilayah *</span>
           <select name="kecamatan" required>
-            <option value="Bahodopi">Bahodopi</option>
-            <option value="Bungku Pesisir">Bungku Pesisir</option>
-            <option value="Bungku Timur">Bungku Timur</option>
-            <option value="Bungku Tengah">Bungku Tengah</option>
-            <option value="Witaponda">Witaponda</option>
+            <option value="Bahodopi">Bahodopi (Morowali)</option>
+            <option value="Bungku Pesisir">Bungku Pesisir (Morowali)</option>
+            <option value="Bungku Timur">Bungku Timur (Morowali)</option>
+            <option value="Bungku Tengah">Bungku Tengah (Morowali)</option>
+            <option value="Witaponda">Witaponda (Morowali)</option>
             <option value="Petasia (Morut)">Petasia (Morut)</option>
+            <option value="Mantikulore (Palu)">Poboya / Palu</option>
+            <option value="Kasimbar (Parimo)">Parigi Moutong</option>
+            <option value="Molawe (Konut)">Konawe Utara</option>
+            <option value="Pomalaa (Kolaka)">Kolaka / Pomalaa</option>
+            <option value="Lasalimu / Lawele">Buton / Lawele</option>
           </select>
         </label>
         <label class="field">
@@ -1058,6 +1175,7 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <script src="data/morowali-data.js"></script>
+  <script src="data/sulawesi-extras.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

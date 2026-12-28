@@ -33,7 +33,7 @@
   --c-ilegal: #dc2626;
   --c-pantau: #c026d3;
 
-  --header-h: 52px;
+  --header-h: 48px;
   --dock-w: 356px;
   --radius: 6px;
   --shadow-float: 0 4px 16px rgba(0, 0, 0, 0.22);
@@ -97,10 +97,6 @@ a:hover {
 /* ==================== HEADER (Authentic ESDM One Map #8B4513) ==================== */
 .momi-brand-accent {
   color: #ffd54f;
-}
-
-.momi-header {
-  height: 44px;
 }
 
 .bm-s2-18 {
@@ -366,22 +362,168 @@ a:hover {
   .tl-stats-pill {
     display: none;
   }
-  .gis-stage.attr-drawer-open .timeline-bar {
-  display: none;
-}
-
-.gis-stage.attr-drawer-open .gis-bl-stack {
-  bottom: 282px;
-}
-
-.gis-stage.attr-drawer-open .momi-right-dock {
-  bottom: 278px;
-}
-
-.gis-bl-stack {
+  .gis-bl-stack {
     bottom: 120px;
   }
 }
+
+/* Live Status & Multi-Province Controls */
+.live-clock-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(0, 0, 0, 0.34);
+  border: 1px solid rgba(74, 222, 128, 0.55);
+  color: #f0fdf4;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.live-clock-pill:hover { background: rgba(0, 0, 0, 0.55); }
+
+.pulse-live {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #4ade80;
+  box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.3);
+  animation: pulseLive 1.8s infinite;
+  display: inline-block;
+}
+.pulse-live.inline { margin-right: 4px; vertical-align: middle; }
+.live-dot-nav {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #4ade80;
+  display: inline-block;
+}
+
+@keyframes pulseLive {
+  0%, 100% { box-shadow: 0 0 0 2px rgba(74, 222, 128, 0.45); }
+  50% { box-shadow: 0 0 0 6px rgba(74, 222, 128, 0); }
+}
+
+.bm-gibs {
+  background: linear-gradient(125deg, #0f172a 0%, #1d4ed8 45%, #15803d 75%, #cbd5e1 100%);
+}
+
+.chip-grp {
+  display: inline-flex;
+  gap: 3px;
+  background: rgba(0, 0, 0, 0.45);
+  padding: 2px;
+  border-radius: 5px;
+}
+
+.comm-filter-row,
+.region-jump-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+.rj-btn {
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  border-radius: 3px;
+  padding: 2px 7px;
+  font-family: inherit;
+  font-size: 0.67rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.rj-btn:hover {
+  background: #e2f5f8;
+  border-color: var(--momi-cyan);
+  color: #0e7490;
+}
+
+.filter-bar-wide {
+  grid-template-columns: minmax(190px, 1.5fr) repeat(4, minmax(120px, 0.78fr)) auto auto;
+}
+
+.live-sync-badge {
+  background: rgba(0, 0, 0, 0.28);
+  color: #ecfdf5;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 4px;
+  padding: 6px 10px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+}
+
+.live-services-grid {
+  padding: 12px 16px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 10px;
+}
+
+.svc-card {
+  border: 1px solid var(--line);
+  border-left: 4px solid #16a34a;
+  border-radius: 4px;
+  padding: 9px 11px;
+  background: #f8fafc;
+  font-size: 0.74rem;
+}
+.svc-card.offline { border-left-color: #dc2626; background: #fef2f2; }
+.svc-card.auth { border-left-color: #d97706; background: #fffbeb; }
+.svc-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-weight: 800;
+}
+
+.live-news-filters {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.live-news-grid {
+  padding: 14px 16px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 10px;
+}
+
+.news-card {
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--momi-cyan);
+  border-radius: 4px;
+  padding: 11px 12px;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--ink);
+  text-decoration: none !important;
+}
+.news-card:hover { background: #f4faff; border-color: var(--esri-blue); }
+.news-card.cat-illegal { border-top-color: #dc2626; }
+.news-card h3 { margin: 0; font-size: 0.84rem; line-height: 1.35; color: var(--ink); }
+.news-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.69rem;
+  color: var(--ink-muted);
+  margin-top: auto;
+}
+
+.badge-comm-nikel { background: #e0f2fe; color: #0369a1; }
+.badge-comm-emas { background: #fef9c3; color: #854d0e; }
+.badge-comm-aspal { background: #e2e8f0; color: #1e293b; }
+.badge-comm-batuan { background: #fef3c7; color: #92400e; }
 
 .momi-header {
   position: sticky;
@@ -2701,7 +2843,8 @@ a:hover {
   .gis-summary-chips { display: none; }
   .guide-grid,
   .diff-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .filter-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .filter-bar,
+  .filter-bar-wide { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 900px) {
@@ -2726,7 +2869,9 @@ a:hover {
   .diff-grid,
   .illegal-grid,
   .form-grid,
-  .filter-bar { grid-template-columns: 1fr; }
+  .filter-bar,
+  .filter-bar-wide { grid-template-columns: 1fr; }
+  .live-clock-pill { display: none; }
   .hero-kpi-strip { grid-template-columns: repeat(2, 1fr); }
   .coord-form { flex-direction: column; }
   .sat-map-wrap { height: 380px; }

@@ -1,34 +1,22 @@
-# WebNikel Morowali — Portal GIS IUP Nikel (Adaptasi MOMI ESDM)
+# ESDM One Map · Tambang Sulawesi (WebNikel)
 
-Portal WebGIS statis bergaya **Minerba One Map Indonesia (MOMI) / ESDM One Map** untuk memantau **IUP nikel resmi**, **IUP dengan catatan evaluasi/penindakan PPKH**, **IUP dicabut (BKPM/ESDM 2022)**, serta **zona indikasi tambang ilegal / di luar IUP** melalui perbandingan citra satelit di **Kabupaten Morowali (& irisan perbatasan Morowali Utara), Sulawesi Tengah**.
+Portal WebGIS interaktif bergaya **Geoportal ESDM / MOMI (Minerba One Map Indonesia)** yang mencakup **Sulawesi Tengah** dan **Sulawesi Tenggara** lintas komoditas (**Nikel, Emas, Aspal Asbuton, Batuan/MBLB**), lengkap dengan klasifikasi izin resmi vs evaluasi vs dicabut vs ilegal, timeline citra satelit **2016–2026**, alat koordinat GPS 1-klik, dan pemantauan berita **real-time** melalui Vercel Serverless Functions.
 
-## Pembaruan Utama
+## Fitur Utama
 
-- **Antarmuka Portal GIS ala MOMI ESDM**:
-  - Bilah header `SaddleBrown (#8B4513)` dengan aksen kuning-emas & cyan-teal khas portal MOMI/ESDM One Map.
-  - Kanvas peta layar penuh dengan toolbar gelap melayang (*Peta Dasar*, *Banding Satelit*, *Cek Titik IUP*, *Ukur Luas Ha*, *Tandai Temuan*).
-  - Panel samping kanan (*Peta Aktif / Layer*, *Daftar*, *Legenda*, *Info*) dan laci **Tabel Atribut** yang dapat dibuka/ditutup di bagian bawah peta.
-- **Studio Cek Citra Satelit (Before/After Swipe)**:
-  - Bandingkan **Sentinel-2 cloudless (2020–2023)** vs **Esri World Imagery terbaru / Sentinel-2 (2024)** dengan slider geser langsung di atas batas IUP resmi.
-  - **Cek Koordinat Otomatis (`Point-in-Polygon`)**: Tempel koordinat desimal dari Google Maps atau klik langsung di peta untuk mengetahui apakah titik berada di dalam IUP Resmi, Evaluasi, IUP Dicabut, Zona Penindakan, atau **TIDAK TERDAFTAR**.
-  - **Tandai Temuan Satelit Lokal** & ekspor ke GeoJSON.
-- **Pembedaan Tegas Resmi vs Evaluasi vs Dicabut vs Ilegal**:
-  - **IUP Resmi Aktif**: 10 perusahaan (IUPK & IUP OP).
-  - **IUP Resmi · Catatan Evaluasi / Penindakan**: 9 perusahaan (termasuk rilis Satgas PKH Nov 2025 untuk PT BMU & PT DSMI, Gakkum Kemenhut untuk PT BCPM, dan penyidikan Kejati Sulteng Apr 2026 untuk PT Cocoman disertai hak jawab).
-  - **IUP Dicabut (18 Feb 2022)**: 4 perusahaan berdasarkan SK Pencabutan BKPM/ESDM (PT Sinar Morokarta Perkasa, PT Kurnia Degess Raptama, PT Mandiri Jaya Nickel, PT Sulawesi Resources).
-  - **Daftar Kasus Ilegal / Luar IUP / Tanpa PPKH & Zona Pantauan Satelit**: 8 entri terperinci lengkap dengan luas, denda potensi, instansi penindak, modus, dan tautan sumber.
-- **Denah Sketsa Blueprint SVG**: Mode tampilan kolektif & modal unduhan SVG satuan per perusahaan.
+- **Cakupan Wilayah Luas (Sulteng & Sultra)**:
+  - **Sulawesi Tengah**: Morowali, Morowali Utara, Kota Palu (Poboya / Watusampu), Donggala (Loli), Parigi Moutong (Kasimbar / Buranga), Poso (Dongi-Dongi).
+  - **Sulawesi Tenggara**: Konawe Utara (Mandiodo / Molawe / Langgikima / Lasolo), Konawe (Routa / Morosi VDNI), Kolaka (Pomalaa / Wolo), Kolaka Utara (Batuputih), Konawe Selatan (Tinanggea), Konawe Kepulauan (Pulau Wawonii), Bombana (Rarowatu / Pulau Kabaena), Buton (Lawele / Pasarwajo).
+- **Klasifikasi Multi-Komoditas & Status Hukum**:
+  - Filter cepat berdasarkan provinsi (`Sulteng`, `Sultra`, `Sulteng+Sultra`), komoditas (`Nikel`, `Emas`, `Aspal`, `Batuan`), dan status (`Tidak Ilegal / Resmi`, `Evaluasi / PPKH`, `IUP Dicabut 2022`, `Ilegal / PETI / Pantauan`).
+- **Timeline Citra Satelit 2016–2026 & Deteksi Pra-Izin**:
+  - Slider tahunan Sentinel-2 cloudless EOX (`2016–2025`), Esri World Imagery terbaru, dan citra regional harian **NASA GIBS (MODIS)** untuk memeriksa bukaan lahan sebelum SK IUP terbit maupun sesudah pencabutan.
+- **Koordinat GPS Referensi & Verifikasi Cepat**:
+  - Setiap entitas & kasus dilengkapi tombol **Salin Koordinat** dan tautan langsung ke **Google Maps**, plus uji titik *Point-in-Polygon* otomatis.
+- **Pemantauan Real-time (Vercel Serverless API)**:
+  - `/api/live-news` — agregasi RSS berita tambang & penindakan terbaru di Sulteng & Sultra (auto-refresh 5 menit).
+  - `/api/live-status` — cek status koneksi langsung ke MODI, MOMI, Geoportal ESDM, Esri, EOX Sentinel-2, dan NASA GIBS.
 
-## Menjalankan Secara Lokal
+## Catatan Transparansi
 
-Cukup buka `index.html` di browser atau jalankan web server statis:
-
-```bash
-npx serve .
-# atau
-python -m http.server 8000
-```
-
-## Deploy ke Vercel
-
-Repositori terhubung langsung ke Vercel (`webnikel.vercel.app`) sebagai static site (`framework: null`, output `.`).
+Endpoint GIS kadastral internal MOMI ESDM memerlukan token resmi (HTTP 499). Oleh karena itu, poligon pada portal ini merupakan **sketsa ilustratif** yang dijangkarkan pada koordinat GPS desa/kecamatan referensi publik dan diskalakan proporsional terhadap luas hektare izin. Selalu verifikasi status SK/RKAB dan batas kadastral resmi di `momi.minerba.esdm.go.id` dan `modi.esdm.go.id`.
