@@ -1,50 +1,50 @@
 /**
- * Data Referensi Resmi Wilayah (2 Provinsi, 30 Kabupaten/Kota),
+ * Data Referensi Resmi Wilayah NKRI (7 Pulau/Region, 38 Provinsi, 514 Kabupaten/Kota),
  * Taksonomi Multi-Komoditas (UU 3/2020 & PP 96/2021),
- * Label Kualitas Data Spasial (A-E), dan Registri Sumber Resmi.
+ * Label Kualitas Data Spasial (A–E), dan Utilitas Normalisasi Wilayah.
  */
 
-const PROVINCES = [
-  { bpsCode: "72", name: "Sulawesi Tengah", short: "Sulteng", regencyCount: 13 },
-  { bpsCode: "74", name: "Sulawesi Tenggara", short: "Sultra", regencyCount: 17 }
-];
+const { REGIONS, PROVINCES, REGENCIES } = require("../../data/indonesia-admin.js");
 
-// Seluruh 30 Kabupaten/Kota wajib (13 Sulawesi Tengah + 17 Sulawesi Tenggara)
-const REGENCIES = [
-  // Sulawesi Tengah (13)
-  { bpsCode: "72.71", province: "Sulawesi Tengah", name: "Kota Palu", kspAlias: "Kota Palu", kind: "Kota", lat: -0.8917, lng: 119.8707 },
-  { bpsCode: "72.01", province: "Sulawesi Tengah", name: "Kab. Banggai", kspAlias: "Banggai", kind: "Kabupaten", lat: -1.0315, lng: 122.7900 },
-  { bpsCode: "72.07", province: "Sulawesi Tengah", name: "Kab. Banggai Kepulauan", kspAlias: "Banggai Kepulauan", kind: "Kabupaten", lat: -1.3510, lng: 123.2250 },
-  { bpsCode: "72.11", province: "Sulawesi Tengah", name: "Kab. Banggai Laut", kspAlias: "Banggai Laut", kind: "Kabupaten", lat: -1.6180, lng: 123.5120 },
-  { bpsCode: "72.05", province: "Sulawesi Tengah", name: "Kab. Buol", kspAlias: "Buol", kind: "Kabupaten", lat: 0.9850, lng: 121.3550 },
-  { bpsCode: "72.03", province: "Sulawesi Tengah", name: "Kab. Donggala", kspAlias: "Donggala", kind: "Kabupaten", lat: -0.4350, lng: 119.7700 },
-  { bpsCode: "72.06", province: "Sulawesi Tengah", name: "Kab. Morowali", kspAlias: "Morowali", kind: "Kabupaten", lat: -2.7050, lng: 121.9600 },
-  { bpsCode: "72.12", province: "Sulawesi Tengah", name: "Kab. Morowali Utara", kspAlias: "Morowali Utara", kind: "Kabupaten", lat: -1.9650, lng: 121.3450 },
-  { bpsCode: "72.08", province: "Sulawesi Tengah", name: "Kab. Parigi Moutong", kspAlias: "Parigi Moutong", kind: "Kabupaten", lat: 0.0450, lng: 120.2350 },
-  { bpsCode: "72.02", province: "Sulawesi Tengah", name: "Kab. Poso", kspAlias: "Poso", kind: "Kabupaten", lat: -1.6550, lng: 120.5950 },
-  { bpsCode: "72.10", province: "Sulawesi Tengah", name: "Kab. Sigi", kspAlias: "Sigi", kind: "Kabupaten", lat: -1.3350, lng: 119.9950 },
-  { bpsCode: "72.09", province: "Sulawesi Tengah", name: "Kab. Tojo Una-Una", kspAlias: "Tojo Una Una", kind: "Kabupaten", lat: -1.1650, lng: 121.6250 },
-  { bpsCode: "72.04", province: "Sulawesi Tengah", name: "Kab. Tolitoli", kspAlias: "Toli Toli", kind: "Kabupaten", lat: 0.9350, lng: 120.8250 },
+const PROVINCE_BY_CODE = new Map(PROVINCES.map((p) => [p.bpsCode, p]));
+const PROVINCE_BY_NAME = new Map(PROVINCES.map((p) => [p.name.toLowerCase(), p]));
+const REGENCY_BY_CODE = new Map(REGENCIES.map((r) => [r.bpsCode, r]));
 
-  // Sulawesi Tenggara (17)
-  { bpsCode: "74.71", province: "Sulawesi Tenggara", name: "Kota Kendari", kspAlias: "Kota Kendari", kind: "Kota", lat: -3.9985, lng: 122.5130 },
-  { bpsCode: "74.72", province: "Sulawesi Tenggara", name: "Kota Baubau", kspAlias: "Kota Bau Bau", kind: "Kota", lat: -5.4633, lng: 122.6022 },
-  { bpsCode: "74.06", province: "Sulawesi Tenggara", name: "Kab. Bombana", kspAlias: "Bombana", kind: "Kabupaten", lat: -4.8350, lng: 121.8250 },
-  { bpsCode: "74.04", province: "Sulawesi Tenggara", name: "Kab. Buton", kspAlias: "Buton", kind: "Kabupaten", lat: -5.3150, lng: 122.9250 },
-  { bpsCode: "74.15", province: "Sulawesi Tenggara", name: "Kab. Buton Selatan", kspAlias: "Buton Selatan", kind: "Kabupaten", lat: -5.5850, lng: 122.7150 },
-  { bpsCode: "74.14", province: "Sulawesi Tenggara", name: "Kab. Buton Tengah", kspAlias: "Buton Tengah", kind: "Kabupaten", lat: -5.3250, lng: 122.4150 },
-  { bpsCode: "74.10", province: "Sulawesi Tenggara", name: "Kab. Buton Utara", kspAlias: "Buton Utara", kind: "Kabupaten", lat: -4.7750, lng: 123.0250 },
-  { bpsCode: "74.01", province: "Sulawesi Tenggara", name: "Kab. Kolaka", kspAlias: "Kolaka", kind: "Kabupaten", lat: -4.2250, lng: 121.6050 },
-  { bpsCode: "74.11", province: "Sulawesi Tenggara", name: "Kab. Kolaka Timur", kspAlias: "Kolaka Timur", kind: "Kabupaten", lat: -4.0550, lng: 121.9150 },
-  { bpsCode: "74.08", province: "Sulawesi Tenggara", name: "Kab. Kolaka Utara", kspAlias: "Kolaka Utara", kind: "Kabupaten", lat: -3.3850, lng: 121.0950 },
-  { bpsCode: "74.02", province: "Sulawesi Tenggara", name: "Kab. Konawe", kspAlias: "Konawe", kind: "Kabupaten", lat: -3.8650, lng: 122.1450 },
-  { bpsCode: "74.12", province: "Sulawesi Tenggara", name: "Kab. Konawe Kepulauan", kspAlias: "Konawe Kepulauan", kind: "Kabupaten", lat: -4.1150, lng: 123.0850 },
-  { bpsCode: "74.05", province: "Sulawesi Tenggara", name: "Kab. Konawe Selatan", kspAlias: "Konawe Selatan", kind: "Kabupaten", lat: -4.3250, lng: 122.4550 },
-  { bpsCode: "74.09", province: "Sulawesi Tenggara", name: "Kab. Konawe Utara", kspAlias: "Konawe Utara", kind: "Kabupaten", lat: -3.4150, lng: 122.1850 },
-  { bpsCode: "74.03", province: "Sulawesi Tenggara", name: "Kab. Muna", kspAlias: "Muna", kind: "Kabupaten", lat: -4.8650, lng: 122.6350 },
-  { bpsCode: "74.13", province: "Sulawesi Tenggara", name: "Kab. Muna Barat", kspAlias: "Muna Barat", kind: "Kabupaten", lat: -4.8250, lng: 122.4150 },
-  { bpsCode: "74.07", province: "Sulawesi Tenggara", name: "Kab. Wakatobi", kspAlias: "Wakatobi", kind: "Kabupaten", lat: -5.4250, lng: 123.6950 }
-];
+// Alias nama provinsi dari atribut KSP / BIG (termasuk nama lama / singkatan / kapitalisasi)
+const PROV_ALIAS = new Map([
+  ["nad", "11"], ["nanggroe aceh darussalam", "11"], ["aceh", "11"],
+  ["sumatera utara", "12"], ["sumut", "12"],
+  ["sumatera barat", "13"], ["sumbar", "13"],
+  ["riau", "14"], ["jambi", "15"],
+  ["sumatera selatan", "16"], ["sumsel", "16"],
+  ["bengkulu", "17"], ["lampung", "18"],
+  ["kepulauan bangka belitung", "19"], ["bangka belitung", "19"], ["babel", "19"],
+  ["kepulauan riau", "21"], ["kepri", "21"],
+  ["dki jakarta", "31"], ["jakarta", "31"],
+  ["jawa barat", "32"], ["jabar", "32"],
+  ["jawa tengah", "33"], ["jateng", "33"],
+  ["daerah istimewa yogyakarta", "34"], ["di yogyakarta", "34"], ["diy", "34"], ["yogyakarta", "34"],
+  ["jawa timur", "35"], ["jatim", "35"],
+  ["banten", "36"], ["bali", "51"],
+  ["nusa tenggara barat", "52"], ["ntb", "52"],
+  ["nusa tenggara timur", "53"], ["ntt", "53"],
+  ["kalimantan barat", "61"], ["kalbar", "61"],
+  ["kalimantan tengah", "62"], ["kalteng", "62"],
+  ["kalimantan selatan", "63"], ["kalsel", "63"],
+  ["kalimantan timur", "64"], ["kaltim", "64"],
+  ["kalimantan utara", "65"], ["kaltara", "65"],
+  ["sulawesi utara", "71"], ["sulut", "71"],
+  ["sulawesi tengah", "72"], ["sulteng", "72"],
+  ["sulawesi selatan", "73"], ["sulsel", "73"],
+  ["sulawesi tenggara", "74"], ["sultra", "74"],
+  ["gorontalo", "75"],
+  ["sulawesi barat", "76"], ["sulbar", "76"],
+  ["maluku", "81"],
+  ["maluku utara", "82"], ["malut", "82"],
+  ["papua", "91"], ["papua barat", "92"],
+  ["papua selatan", "93"], ["papua tengah", "94"],
+  ["papua pegunungan", "95"], ["papua barat daya", "96"]
+]);
 
 // 7 Kelompok Komoditas Resmi (UU 3/2020 & PP 96/2021 + Energi Non-Minerba Terpisah)
 const COMMODITY_GROUPS = [
@@ -186,7 +186,6 @@ const QUALITY_GRADES = {
   }
 };
 
-// Daftar komoditas MBL Jenis Tertentu berdasarkan klasifikasi mineral industri strategis (PP 96/2021)
 const MBL_TERTENTU_SET = new Set([
   "pasirkuarsa", "pasir kuarsa", "silika", "batukuarsa", "batu kuarsa", "kuarsit",
   "dolomit", "felspar", "feldspar", "kaolin", "bentonit", "zeolit", "magnesit",
@@ -199,83 +198,96 @@ const BATUAN_SET = new Set([
   "tras", "batusabak", "tanah urug", "batu kali", "batu belah"
 ]);
 
-/**
- * Klasifikasikan komoditas dari atribut resmi Geoportal ESDM ke 7 kelompok hukum.
- */
 function classifyEsdmCommodity(layerType, rawName, rawSubgroup = "") {
   const name = String(rawName || "").trim();
   const low = name.toLowerCase();
   const sub = String(rawSubgroup || "").toLowerCase();
 
-  if (layerType === "panas_bumi") {
-    return { groupCode: "energi_non_minerba", standardName: "Panas Bumi (Geothermal)", isMinerba: false };
-  }
-  if (layerType === "migas") {
-    return { groupCode: "energi_non_minerba", standardName: "Minyak & Gas Bumi (WK Migas)", isMinerba: false };
-  }
-  if (layerType === "batubara") {
-    return { groupCode: "batubara", standardName: "Batubara", isMinerba: true };
-  }
-  if (layerType === "bitumen_padat") {
-    return { groupCode: "batubara", standardName: "Bitumen Padat (Asbuton)", isMinerba: true };
-  }
+  if (layerType === "panas_bumi") return { groupCode: "energi_non_minerba", standardName: "Panas Bumi (Geothermal)", isMinerba: false };
+  if (layerType === "migas") return { groupCode: "energi_non_minerba", standardName: "Minyak & Gas Bumi (WK Migas)", isMinerba: false };
+  if (layerType === "batubara") return { groupCode: "batubara", standardName: "Batubara", isMinerba: true };
+  if (layerType === "bitumen_padat") return { groupCode: "batubara", standardName: "Bitumen Padat (Asbuton)", isMinerba: true };
   if (layerType === "mineral_logam") {
-    if (/uranium|torium|radioaktif/.test(low)) {
-      return { groupCode: "mineral_radioaktif", standardName: name || "Mineral Radioaktif", isMinerba: true };
-    }
+    if (/uranium|torium|radioaktif/.test(low)) return { groupCode: "mineral_radioaktif", standardName: name || "Mineral Radioaktif", isMinerba: true };
     return { groupCode: "mineral_logam", standardName: name || "Mineral Logam Lainnya", isMinerba: true };
   }
-
-  // Layer Potensi_Mineral_Bukan_Logam_dan_Batuan
   if (low === "batugamping") {
-    if (sub.includes("bangunan")) {
-      return { groupCode: "batuan_mblb", standardName: "Batugamping Bangunan", isMinerba: true };
-    }
+    if (sub.includes("bangunan")) return { groupCode: "batuan_mblb", standardName: "Batugamping Bangunan", isMinerba: true };
     return { groupCode: "mineral_bukan_logam_tertentu", standardName: "Batugamping Industri", isMinerba: true };
   }
-  if (low === "pasirkuarsa" || low === "pasir kuarsa") {
-    return { groupCode: "mineral_bukan_logam_tertentu", standardName: "Pasir Kuarsa / Silika", isMinerba: true };
-  }
-  if (low === "batukuarsa") {
-    return { groupCode: "mineral_bukan_logam_tertentu", standardName: "Batu Kuarsa", isMinerba: true };
-  }
-  if (MBL_TERTENTU_SET.has(low)) {
-    return { groupCode: "mineral_bukan_logam_tertentu", standardName: name, isMinerba: true };
-  }
+  if (low === "pasirkuarsa" || low === "pasir kuarsa") return { groupCode: "mineral_bukan_logam_tertentu", standardName: "Pasir Kuarsa / Silika", isMinerba: true };
+  if (low === "batukuarsa") return { groupCode: "mineral_bukan_logam_tertentu", standardName: "Batu Kuarsa", isMinerba: true };
+  if (MBL_TERTENTU_SET.has(low)) return { groupCode: "mineral_bukan_logam_tertentu", standardName: name, isMinerba: true };
   if (low === "lempung") {
-    if (sub.includes("bangunan")) {
-      return { groupCode: "batuan_mblb", standardName: "Tanah Liat / Lempung Bangunan", isMinerba: true };
-    }
+    if (sub.includes("bangunan")) return { groupCode: "batuan_mblb", standardName: "Tanah Liat / Lempung Bangunan", isMinerba: true };
     return { groupCode: "mineral_bukan_logam", standardName: "Lempung Keramik", isMinerba: true };
   }
-  if (BATUAN_SET.has(low) || sub.includes("bahan bangunan")) {
-    return { groupCode: "batuan_mblb", standardName: name || "Batuan / MBLB", isMinerba: true };
-  }
+  if (BATUAN_SET.has(low) || sub.includes("bahan bangunan")) return { groupCode: "batuan_mblb", standardName: name || "Batuan / MBLB", isMinerba: true };
   return { groupCode: "mineral_bukan_logam", standardName: name || "Mineral Bukan Logam", isMinerba: true };
 }
 
-function normalizeRegencyName(rawProvince, rawRegency) {
-  const p = String(rawProvince || "").trim().toLowerCase();
+function resolveProvinceMeta(rawProv, rawCode) {
+  const code = String(rawCode || "").trim().split(",")[0].trim().slice(0, 2);
+  if (code && PROVINCE_BY_CODE.has(code)) return PROVINCE_BY_CODE.get(code);
+  const nameRaw = String(rawProv || "").trim().split(",")[0].trim().toLowerCase().replace(/^provinsi\s+/i, "");
+  if (PROV_ALIAS.has(nameRaw)) return PROVINCE_BY_CODE.get(PROV_ALIAS.get(nameRaw));
+  if (PROVINCE_BY_NAME.has(nameRaw)) return PROVINCE_BY_NAME.get(nameRaw);
+  for (const p of PROVINCES) {
+    if (nameRaw && p.name.toLowerCase().includes(nameRaw)) return p;
+  }
+  return null;
+}
+
+function normalizeRegencyName(rawProvince, rawRegency, rawProvCode = "") {
+  const provMeta = resolveProvinceMeta(rawProvince, rawProvCode);
   const r = String(rawRegency || "").trim().toLowerCase()
     .replace(/^kabupaten\s+/i, "")
     .replace(/^kab\.?\s+/i, "")
     .replace(/\s+/g, " ");
+  if (!r) return null;
 
-  const found = REGENCIES.find((reg) => {
-    const provMatch = !p || reg.province.toLowerCase() === p;
-    if (!provMatch) return false;
+  const candidates = provMeta ? REGENCIES.filter((reg) => reg.provinceCode === provMeta.bpsCode) : REGENCIES;
+  const found = candidates.find((reg) => {
     const canon = reg.name.toLowerCase().replace(/^kab\.\s+/i, "");
     const alias = reg.kspAlias.toLowerCase();
     return r === canon || r === alias || r === reg.name.toLowerCase();
   });
-  return found || null;
+  if (found) return found;
+  if (provMeta) {
+    // Fallback global bila nama kab benar tapi kode prov BIG typo (mis. Donggala tercatat Sulut)
+    return REGENCIES.find((reg) => {
+      const canon = reg.name.toLowerCase().replace(/^kab\.\s+/i, "");
+      const alias = reg.kspAlias.toLowerCase();
+      return r === canon || r === alias || r === reg.name.toLowerCase();
+    }) || null;
+  }
+  return null;
+}
+
+function findNearestRegency(lat, lng) {
+  let best = null;
+  let bestD = Infinity;
+  for (const r of REGENCIES) {
+    const d = (r.lat - lat) ** 2 + (r.lng - lng) ** 2;
+    if (d < bestD) {
+      bestD = d;
+      best = r;
+    }
+  }
+  return best;
 }
 
 module.exports = {
+  REGIONS,
   PROVINCES,
   REGENCIES,
+  PROVINCE_BY_CODE,
+  PROVINCE_BY_NAME,
+  REGENCY_BY_CODE,
   COMMODITY_GROUPS,
   QUALITY_GRADES,
   classifyEsdmCommodity,
-  normalizeRegencyName
+  resolveProvinceMeta,
+  normalizeRegencyName,
+  findNearestRegency
 };

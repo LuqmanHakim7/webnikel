@@ -8,8 +8,8 @@
  * - PATCH : Hanya Verifikator / Admin untuk mengubah status verifikasi + audit log
  */
 
-const { isInStudyBbox, detectSwappedCoord } = require("./_lib/geo");
-const { REGENCIES } = require("./_lib/reference");
+const { isInIndonesiaBbox, detectSwappedCoord } = require("./_lib/geo");
+const { REGENCIES, findNearestRegency } = require("./_lib/reference");
 const { listServerObservations, persistObservation, updateObservationVerification, logAuditEvent } = require("./_lib/db");
 const { resolveActor, hasRole, checkRateLimit, sanitizeText, getClientIpHash, setSecurityHeaders } = require("./_lib/auth");
 
@@ -53,15 +53,17 @@ module.exports = async (req, res) => {
     if (!title || !methodNotes) {
       return res.status(400).json({ ok: false, error: "Judul dan catatan metode pengamatan wajib diisi." });
     }
-    if (detectSwappedCoord(lng, lat) || !isInStudyBbox(lng, lat)) {
-      return res.status(400).json({ ok: false, error: "Koordinat harus WGS84 (EPSG:4326) di dalam wilayah Sulawesi Tengah & Sulawesi Tenggara." });
+    if (detectSwappedCoord(lng, lat) || !isInIndonesiaBbox(lng, lat)) {
+      return res.status(400).json({ ok: false, error: "Koordinat harus WGS84 (EPSG:4326) di dalam wilayah NKRI (bujur 94.5°–141.6° BT, lintang -11.5°–6.5° LU)." });
     }
 
-    const reg = REGENCIES.find((r) => r.name.toLowerCase() === regName.toLowerCase()) || REGENCIES[0];
+    const reg = REGENCIES.find((r) => r.name.toLowerCase() === regName.toLowerCase()) || findNearestRegency(lat, lng) || REGENCIES[0];
     const now = new Date().toISOString();
     const record = {
       id: `obs-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       title,
+      region: reg.region,
+      provinceCode: reg.provinceCode,
       province: reg.province,
       regency: reg.name,
       bpsCode: reg.bpsCode,

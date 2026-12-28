@@ -2,11 +2,11 @@
  * Vercel Serverless Function: POST /api/import
  * Impor data spasial terverifikasi (GeoJSON WIUP resmi hasil unduhan MOMI / Ina-Geoportal,
  * atau catatan observasi citra satelit) dengan validasi ketat CRS EPSG:4326,
- * urutan koordinat [lng, lat], batas wilayah Sulteng-Sultra, RBAC, dan Audit Log.
+ * urutan koordinat [lng, lat], batas wilayah NKRI (38 Provinsi / 514 Kab/Kota), RBAC, dan Audit Log.
  */
 
 const { validateGeoJSONGeometry, computeSha256 } = require("./_lib/geo");
-const { REGENCIES, QUALITY_GRADES } = require("./_lib/reference");
+const { REGENCIES, QUALITY_GRADES, normalizeRegencyName } = require("./_lib/reference");
 const { getSqlClient, logAuditEvent } = require("./_lib/db");
 const { resolveActor, hasRole, checkRateLimit, sanitizeText, getClientIpHash, setSecurityHeaders } = require("./_lib/auth");
 
@@ -67,12 +67,13 @@ module.exports = async (req, res) => {
     const geomCheck = validateGeoJSONGeometry(feat?.geometry);
     const featErrors = [...geomCheck.errors];
 
+    const provRaw = sanitizeText(props.province || props.provinsi || props.nama_provinsi || "", 120);
     const regencyRaw = sanitizeText(props.regency || props.kabupaten || "", 120);
     const regMatch = regencyRaw
-      ? REGENCIES.find((r) => r.name.toLowerCase() === regencyRaw.toLowerCase() || r.kspAlias.toLowerCase() === regencyRaw.toLowerCase())
+      ? normalizeRegencyName(provRaw, regencyRaw) || REGENCIES.find((r) => r.name.toLowerCase() === regencyRaw.toLowerCase())
       : null;
     if (regencyRaw && !regMatch) {
-      featErrors.push(`Kabupaten/Kota '${regencyRaw}' tidak termasuk dalam 30 wilayah Sulawesi Tengah / Sulawesi Tenggara`);
+      featErrors.push(`Kabupaten/Kota '${regencyRaw}' tidak ditemukan pada daftar 514 wilayah administrasi NKRI (BPS/BIG)`);
     }
 
     if (featErrors.length > 0) {
@@ -88,7 +89,9 @@ module.exports = async (req, res) => {
         permitNumber: sanitizeText(props.permit_number || props.nomor_sk || "", 120),
         commodity: sanitizeText(props.commodity || props.komoditas || "", 100),
         regency: regMatch ? regMatch.name : null,
-        province: regMatch ? regMatch.province : null,
+        province: regMatch ? regMatch.province : provRaw || null,
+        provinceCode: regMatch ? regMatch.provinceCode : null,
+        region: regMatch ? regMatch.region : null,
         geometryType: feat.geometry.type,
         areaHa: geomCheck.areaHa,
         crs: "EPSG:4326",

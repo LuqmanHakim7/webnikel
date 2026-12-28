@@ -19,6 +19,7 @@
   "use strict";
 
   const DEFAULT_FOCUS = { lat: -2.8351187, lng: 122.1078075, zoom: 15 };
+  const INDONESIA_OVERVIEW = { lat: -2.2, lng: 118.0, zoom: 5 };
   const REGION_OVERVIEW = { lat: -2.65, lng: 121.85, zoom: 7 };
 
   // Palet warna unik per PT/Perusahaan yang kontras di atas foto satelit
@@ -563,10 +564,30 @@
       if (callbacks.onMapClick) callbacks.onMapClick(e.latlng.lat, e.latlng.lng);
     });
 
+    let _vpTimer = null;
+    function getClampedBounds() {
+      const b = map.getBounds();
+      return {
+        minLng: Number(Math.max(94.5, Math.min(141.6, b.getWest())).toFixed(5)),
+        minLat: Number(Math.max(-11.5, Math.min(6.5, b.getSouth())).toFixed(5)),
+        maxLng: Number(Math.max(94.5, Math.min(141.6, b.getEast())).toFixed(5)),
+        maxLat: Number(Math.max(-11.5, Math.min(6.5, b.getNorth())).toFixed(5))
+      };
+    }
+    if (callbacks.onViewportChange) {
+      map.on("moveend zoomend", () => {
+        clearTimeout(_vpTimer);
+        _vpTimer = setTimeout(() => {
+          callbacks.onViewportChange({ bbox: getClampedBounds(), zoom: Math.round(map.getZoom()) });
+        }, 320);
+      });
+    }
+
     return {
       engineName: "leaflet_hybrid_timelapse",
-      engineLabel: "Leaflet Hybrid (Esri Imagery + CARTO Labels • Time Slider 2010–2026)",
+      engineLabel: "Leaflet Hybrid (Esri Imagery + Esri Reference Labels • Time Slider 2010–2026)",
       getZoom: () => map.getZoom(),
+      getBounds: getClampedBounds,
       setView: (lat, lng, zoom) => {
         map.setView([lat, lng], zoom, { animate: true });
         setTimeout(syncZoomClasses, 250);
@@ -610,6 +631,15 @@
       setAdminFeatures: (features, visible, highlightRegency) => {
         layers.admin.clearLayers();
         if (!visible || !features?.length) return;
+        const regionStroke = {
+          Sumatera: "#38bdf8",
+          Jawa: "#a78bfa",
+          "Bali-Nusa Tenggara": "#fbbf24",
+          Kalimantan: "#34d399",
+          Sulawesi: "#60a5fa",
+          Maluku: "#f472b6",
+          Papua: "#fb923c"
+        };
         L.geoJSON(
           { type: "FeatureCollection", features },
           {
@@ -618,7 +648,7 @@
             style: (feat) => ({
               renderer: svgRenderer,
               interactive: false,
-              color: feat.properties.province === "Sulawesi Tengah" ? "#38bdf8" : "#60a5fa",
+              color: regionStroke[feat.properties.region] || "#38bdf8",
               weight: highlightRegency && feat.properties.regency === highlightRegency ? 2.2 : 1.0,
               opacity: 0.55,
               fill: false,
@@ -936,6 +966,7 @@
 
   window.GISMapEngine = {
     DEFAULT_FOCUS,
+    INDONESIA_OVERVIEW,
     REGION_OVERVIEW,
     PT_PALETTE,
     AUDIT_CLASSES,

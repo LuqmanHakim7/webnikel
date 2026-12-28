@@ -1,22 +1,21 @@
 /**
  * Vercel Serverless Function: GET & POST /api/sync
- * Orkestrator Sinkronisasi Otomatis (Interval 1 Jam tanpa klik manual + Cron Harian 02:00 UTC)
- *
- * - GET ?info=1 : Mengembalikan status DB PostGIS, waktu sinkronisasi terakhir, countdown 1 jam berikutnya, riwayat run, & audit log.
- * - GET ?auto=1 : Sinkronisasi OTOMATIS tanpa klik manual! Bila umur sinkronisasi terakhir >= 1 jam (3600 dtk)
- *                 atau belum pernah sinkron, server otomatis mengeksekusi sinkronisasi penuh ke BIG One Map & Geoportal ESDM,
- *                 menyimpan 413 WIUP + 3 PPKH ke PostGIS, memperbarui source_connectors, dan mencatat trigger_type='auto_hourly'.
- *                 Dilindungi mutex SYNC_IN_FLIGHT & gerbang umur >= 1 jam agar aman dari abuse.
- * - POST /api/sync : Pemicu manual paksa oleh Admin/Operator atau Vercel Cron (CRON_SECRET).
+ * Orkestrator Sinkronisasi Nasional Bertahap (Chunked per Pulau/Region atau Provinsi)
+ * - Aman dari batas waktu serverless Vercel: setiap eksekusi menyinkronkan 1 chunk wilayah (1 Pulau / beberapa Provinsi)
+ *   + seluruh PPKH nasional (58 poligon), melacak progres per provinsi di tabel `sync_region_status`.
+ * - GET ?auto=1 : Sinkronisasi otomatis tanpa klik manual setiap 1 jam (atau menuntaskan chunk wilayah berikutnya).
+ * - POST /api/sync (?region=Kalimantan atau ?province=64 atau otomatis chunk berikutnya): Pemicu Admin/Operator/Cron.
  */
 
-const { fetchOfficialAdminBoundaries, fetchOfficialEsdmDatasets } = require("./_lib/esdm-connector");
-const { fetchOfficialBigWiup, fetchOfficialBigPpkh, fetchOfficialBigWkp } = require("./_lib/big-onemap-connector");
+const { REGIONS, PROVINCES } = require("./_lib/reference");
+const { fetchBigWiupByProvinceCodes, fetchOfficialBigPpkh } = require("./_lib/big-onemap-connector");
 const {
   checkDatabaseHealth,
   persistOfficialWiupBatch,
   persistOfficialPpkhBatch,
   updateConnectorStats,
+  upsertRegionSyncStatus,
+  fetchNationalSummaryFromDb,
   recordImportRun,
   logAuditEvent,
   fetchRecentImportRuns,
@@ -24,10 +23,23 @@ const {
 } = require("./_lib/db");
 const { resolveActor, hasRole, checkRateLimit, getClientIpHash, setSecurityHeaders } = require("./_lib/auth");
 
-const AUTO_SYNC_INTERVAL_MS = 60 * 60 * 1000; // 1 jam tepat (3600 detik)
+const AUTO_SYNC_INTERVAL_MS = 60 * 60 * 1000; // 1 jam tepat
 const MEMORY_RUNS = [];
 let SYNC_IN_FLIGHT = false;
 let LAST_SYNC_MS_FALLBACK = 0;
+
+// Daftar chunk sinkronisasi bertahap agar tiap batch selalu < 10 detik di Vercel Serverless
+const SYNC_CHUNKS = [
+  { key: "Sulawesi", label: "Pulau Sulawesi (6 Provinsi)", codes: ["71", "72", "73", "74", "75", "76"] },
+  { key: "Kalimantan-Barat-Tengah", label: "Kalimantan Barat & Tengah (2 Provinsi)", codes: ["61", "62"] },
+  { key: "Kalimantan-Selatan-Timur-Utara", label: "Kalimantan Selatan, Timur & Utara (3 Provinsi)", codes: ["63", "64", "65"] },
+  { key: "Sumatera-Utara", label: "Sumatera Bagian Utara (Aceh, Sumut, Sumbar, Riau, Kepri)", codes: ["11", "12", "13", "14", "21"] },
+  { key: "Sumatera-Selatan", label: "Sumatera Bagian Selatan (Jambi, Sumsel, Bengkulu, Lampung, Babel)", codes: ["15", "16", "17", "18", "19"] },
+  { key: "Jawa-Barat-Banten-DKI", label: "Jawa Bagian Barat (DKI Jakarta, Jabar, Banten)", codes: ["31", "32", "36"] },
+  { key: "Jawa-Tengah-DIY-Timur", label: "Jawa Bagian Tengah & Timur (Jateng, DIY, Jatim)", codes: ["33", "34", "35"] },
+  { key: "Bali-Nusa-Tenggara", label: "Bali & Nusa Tenggara (3 Provinsi)", codes: ["51", "52", "53"] },
+  { key: "Maluku-Papua", label: "Maluku & Papua (8 Provinsi)", codes: ["81", "82", "91", "92", "93", "94", "95", "96"] }
+];
 
 function computeSchedule(lastSyncIso) {
   const nowMs = Date.now();
@@ -45,46 +57,102 @@ function computeSchedule(lastSyncIso) {
   };
 }
 
-async function executeFullSync({ triggerType, actorId, actorRole, ipHash }) {
+function selectTargetChunk(regionSyncStatus, reqRegion, reqProvince, reqChunk) {
+  if (reqProvince && reqProvince !== "all") {
+    const p = PROVINCES.find((x) => x.bpsCode === reqProvince || x.name.toLowerCase() === reqProvince.toLowerCase());
+    if (p) return { key: `prov-${p.bpsCode}`, label: `Provinsi ${p.name}`, codes: [p.bpsCode] };
+  }
+  if (reqChunk) {
+    const c = SYNC_CHUNKS.find((x) => x.key.toLowerCase() === reqChunk.toLowerCase());
+    if (c) return c;
+  }
+  if (reqRegion && reqRegion !== "all") {
+    const byReg = PROVINCES.filter((p) => p.region.toLowerCase() === reqRegion.toLowerCase());
+    if (byReg.length) return { key: reqRegion, label: `Pulau/Region ${byReg[0].region}`, codes: byReg.map((p) => p.bpsCode) };
+  }
+
+  // Pilih chunk otomatis: prioritaskan chunk yang masih punya provinsi berstatus 'pending'/'failed', lalu yang paling lama disinkronkan
+  const statusMap = new Map((regionSyncStatus || []).map((r) => [r.kode_provinsi, r]));
+  for (const ch of SYNC_CHUNKS) {
+    const hasPending = ch.codes.some((code) => {
+      const s = statusMap.get(code);
+      return !s || s.status === "pending" || s.status === "failed" || !s.last_synced_at;
+    });
+    if (hasPending) return ch;
+  }
+  // Semua provinsi pernah tersinkron: pilih chunk dengan last_synced_at paling tua
+  let oldest = SYNC_CHUNKS[0];
+  let oldestMs = Infinity;
+  for (const ch of SYNC_CHUNKS) {
+    const minMs = Math.min(...ch.codes.map((c) => Date.parse(statusMap.get(c)?.last_synced_at || 0) || 0));
+    if (minMs < oldestMs) {
+      oldestMs = minMs;
+      oldest = ch;
+    }
+  }
+  return oldest;
+}
+
+async function executeChunkedSync({ triggerType, actorId, actorRole, ipHash, region, province, chunkKey }) {
   if (SYNC_IN_FLIGHT) {
-    return { skipped: true, reason: "Sinkronisasi sedang berjalan pada proses lain." };
+    return { skipped: true, reason: "Sinkronisasi chunk sedang berjalan pada proses lain." };
   }
   SYNC_IN_FLIGHT = true;
   const startedAt = new Date().toISOString();
 
   try {
-    const [adminRes, esdmRes, wiupRes, ppkhRes, wkpRes] = await Promise.all([
-      fetchOfficialAdminBoundaries({ forceRefresh: true }),
-      fetchOfficialEsdmDatasets({ forceRefresh: true }),
-      fetchOfficialBigWiup({ forceRefresh: true }),
-      fetchOfficialBigPpkh({ forceRefresh: true }),
-      fetchOfficialBigWkp({ forceRefresh: true })
+    const nationalSum = await fetchNationalSummaryFromDb();
+    const targetChunk = selectTargetChunk(nationalSum?.regionSyncStatus || [], region, province, chunkKey);
+
+    const [wiupRes, ppkhRes] = await Promise.all([
+      fetchBigWiupByProvinceCodes(targetChunk.codes, { forceRefresh: true }),
+      fetchOfficialBigPpkh({ forceRefresh: true, national: true })
     ]);
 
     const [wiupPersist, ppkhPersist] = await Promise.all([
-      wiupRes.ok ? persistOfficialWiupBatch(wiupRes.records || []) : Promise.resolve({ persisted: false, upserted: 0 }),
-      ppkhRes.ok ? persistOfficialPpkhBatch(ppkhRes.records || []) : Promise.resolve({ persisted: false, upserted: 0 })
+      wiupRes.ok && wiupRes.records.length > 0
+        ? persistOfficialWiupBatch(wiupRes.records)
+        : Promise.resolve({ persisted: true, upserted: 0 }),
+      ppkhRes.ok && ppkhRes.records.length > 0
+        ? persistOfficialPpkhBatch(ppkhRes.records)
+        : Promise.resolve({ persisted: true, upserted: 0 })
     ]);
+
+    // Hitung jumlah per provinsi di dalam chunk untuk pelacakan sync_region_status
+    const wiupByCode = {};
+    for (const r of wiupRes.records || []) {
+      const pc = r.provinceCode || "00";
+      wiupByCode[pc] = (wiupByCode[pc] || 0) + 1;
+    }
+    const ppkhByCode = {};
+    for (const p of ppkhRes.records || []) {
+      const pc = p.provinceCode || "00";
+      ppkhByCode[pc] = (ppkhByCode[pc] || 0) + 1;
+    }
+
+    const regionUpdates = targetChunk.codes.map((code) => {
+      const pm = PROVINCES.find((x) => x.bpsCode === code);
+      return {
+        region: pm?.region || "Indonesia",
+        kode_provinsi: code,
+        nama_provinsi: pm?.name || code,
+        status: wiupRes.ok ? "success" : "failed",
+        wiup_count: wiupByCode[code] || 0,
+        ppkh_count: ppkhByCode[code] || 0,
+        esdm_count: 0,
+        last_error: wiupRes.ok ? "" : wiupRes.error || "Gagal"
+      };
+    });
 
     const finishedAt = new Date().toISOString();
     LAST_SYNC_MS_FALLBACK = Date.now();
 
-    const totalFetched =
-      (adminRes.regencyCount || 0) +
-      (esdmRes.summary?.totalMinerbaPointsGradeA || 0) +
-      (esdmRes.summary?.totalEnergyGeothermalPointsGradeA || 0) +
-      (esdmRes.summary?.totalEnergyMigasPolygonsGradeA || 0) +
-      (wiupRes.summary?.totalPolygons || 0) +
-      (ppkhRes.count || 0) +
-      (wkpRes.count || 0);
-
-    const errors = [...(esdmRes.errors || [])];
-    if (!wiupRes.ok) errors.push({ layer: "big_onemap_wiup", message: wiupRes.error || "Gagal" });
-    if (!ppkhRes.ok) errors.push({ layer: "big_onemap_ppkh", message: ppkhRes.error || "Gagal" });
-
+    const totalFetched = (wiupRes.records?.length || 0) + (ppkhRes.records?.length || 0);
+    const upsertedTotal = (wiupPersist.upserted || 0) + (ppkhPersist.upserted || 0);
+    const errors = [];
+    if (!wiupRes.ok) errors.push({ layer: `big_wiup:${targetChunk.key}`, message: wiupRes.error || "Gagal" });
+    if (!ppkhRes.ok) errors.push({ layer: "big_ppkh_national", message: ppkhRes.error || "Gagal" });
     const status = errors.length > 0 ? "partial" : "success";
-    const upsertedTotal =
-      (wiupPersist.persisted ? wiupPersist.upserted : 0) + (ppkhPersist.persisted ? ppkhPersist.upserted : 0);
 
     const runRecord = {
       id: `run-${Date.now()}`,
@@ -93,20 +161,18 @@ async function executeFullSync({ triggerType, actorId, actorRole, ipHash }) {
       finished_at: finishedAt,
       status,
       records_fetched: totalFetched,
-      records_upserted: upsertedTotal || totalFetched,
-      records_rejected: (esdmRes.summary?.invalidCoordinatesSkipped || 0) + (wiupRes.summary?.invalidGeometrySkipped || 0),
-      checksum_sha256: wiupRes.checksum || esdmRes.checksum,
+      records_upserted: upsertedTotal,
+      records_rejected: wiupRes.summary?.invalidGeometrySkipped || 0,
+      checksum_sha256: wiupRes.checksum || null,
       triggered_by: actorId,
       raw_meta: {
-        regenciesKsp: adminRes.regencyCount || 0,
-        bigWiupPolygonsGradeA: wiupRes.summary?.totalPolygons || 0,
-        bigPpkhPolygonsGradeA: ppkhRes.count || 0,
-        bigWkpPolygonsGradeA: wkpRes.count || 0,
-        esdmMinerbaPointsGradeA: esdmRes.summary?.totalMinerbaPointsGradeA || 0,
-        esdmPanasBumiGradeA: esdmRes.summary?.totalEnergyGeothermalPointsGradeA || 0,
-        esdmWkMigasGradeA: esdmRes.summary?.totalEnergyMigasPolygonsGradeA || 0,
-        wiupPersistedToPostgis: wiupPersist.persisted,
-        ppkhPersistedToPostgis: ppkhPersist.persisted,
+        chunkKey: targetChunk.key,
+        chunkLabel: targetChunk.label,
+        provinceCodes: targetChunk.codes,
+        wiupFetched: wiupRes.records?.length || 0,
+        wiupUpserted: wiupPersist.upserted || 0,
+        ppkhFetched: ppkhRes.records?.length || 0,
+        ppkhUpserted: ppkhPersist.upserted || 0,
         errors
       }
     };
@@ -114,13 +180,15 @@ async function executeFullSync({ triggerType, actorId, actorRole, ipHash }) {
     MEMORY_RUNS.unshift(runRecord);
     if (MEMORY_RUNS.length > 20) MEMORY_RUNS.pop();
 
+    const dbHealthAfter = await checkDatabaseHealth();
     const [dbRunRes] = await Promise.all([
+      upsertRegionSyncStatus(regionUpdates),
       recordImportRun({
         connectorKey: "big_onemap_wiup",
         triggerType,
         status,
         recordsFetched: totalFetched,
-        recordsUpserted: runRecord.records_upserted,
+        recordsUpserted: upsertedTotal,
         recordsRejected: runRecord.records_rejected,
         checksum: runRecord.checksum_sha256,
         rawMeta: runRecord.raw_meta,
@@ -128,18 +196,15 @@ async function executeFullSync({ triggerType, actorId, actorRole, ipHash }) {
         triggeredBy: actorId
       }),
       updateConnectorStats([
-        { connectorKey: "big_onemap_wiup", healthStatus: wiupRes.ok ? "aktif" : "gagal", recordCount: wiupRes.summary?.totalPolygons || 0, lastError: wiupRes.error || "" },
-        { connectorKey: "big_onemap_ppkh", healthStatus: ppkhRes.ok ? "aktif" : "gagal", recordCount: ppkhRes.count || 0, lastError: ppkhRes.error || "" },
-        { connectorKey: "geoportal_esdm_bgd", healthStatus: esdmRes.ok ? "aktif" : "gagal", recordCount: (esdmRes.summary?.totalMinerbaPointsGradeA || 0) + (esdmRes.summary?.totalEnergyGeothermalPointsGradeA || 0), lastError: "" },
-        { connectorKey: "geoportal_esdm_ksp", healthStatus: adminRes.regencyCount === 30 ? "aktif" : "gagal", recordCount: adminRes.regencyCount || 0, lastError: adminRes.error || "" },
-        { connectorKey: "geoportal_esdm_migas", healthStatus: esdmRes.ok ? "aktif" : "gagal", recordCount: esdmRes.summary?.totalEnergyMigasPolygonsGradeA || 0, lastError: "" }
+        { connectorKey: "big_onemap_wiup", healthStatus: wiupRes.ok ? "aktif" : "gagal", recordCount: dbHealthAfter.persistedWiupCount || upsertedTotal, lastError: wiupRes.error || "" },
+        { connectorKey: "big_onemap_ppkh", healthStatus: ppkhRes.ok ? "aktif" : "gagal", recordCount: dbHealthAfter.persistedPpkhCount || (ppkhRes.count || 0), lastError: ppkhRes.error || "" }
       ]),
       logAuditEvent({
         actorId,
         actorRole,
-        action: triggerType === "auto_hourly" ? "auto_hourly_sync" : "trigger_official_sync",
-        entityTable: "data_import_runs",
-        entityId: runRecord.id,
+        action: triggerType === "auto_hourly" ? "auto_hourly_chunk_sync" : "trigger_chunk_sync",
+        entityTable: "sync_region_status",
+        entityId: targetChunk.key,
         afterSnapshot: runRecord.raw_meta,
         ipHash
       })
@@ -147,8 +212,9 @@ async function executeFullSync({ triggerType, actorId, actorRole, ipHash }) {
 
     return {
       skipped: false,
+      chunk: targetChunk,
       run: runRecord,
-      persistedToDatabase: dbRunRes.persisted || wiupPersist.persisted
+      persistedToDatabase: Boolean(wiupPersist.persisted || dbRunRes)
     };
   } finally {
     SYNC_IN_FLIGHT = false;
@@ -162,14 +228,16 @@ module.exports = async (req, res) => {
   const actor = resolveActor(req);
   const isCron = Boolean(req.headers["x-vercel-cron"]) || actor.via === "cron_secret";
 
-  // GET: status info ATAU pemicu otomatis 1 jam (?auto=1) ATAU Vercel Cron
   if (req.method === "GET") {
     if (isCron) {
-      const execRes = await executeFullSync({
+      const execRes = await executeChunkedSync({
         triggerType: "cron",
         actorId: actor.actorId,
         actorRole: "admin",
-        ipHash: getClientIpHash(req)
+        ipHash: getClientIpHash(req),
+        region: req.query?.region,
+        province: req.query?.province,
+        chunkKey: req.query?.chunk
       });
       return res.status(200).json({ ok: true, ...execRes });
     }
@@ -179,11 +247,10 @@ module.exports = async (req, res) => {
     let autoTriggered = false;
     let autoRunResult = null;
 
-    // Sinkronisasi OTOMATIS tanpa klik manual bila ?auto=1 dan umur data >= 1 jam!
     if (req.query?.auto === "1" && schedule.isStale && !SYNC_IN_FLIGHT) {
       const rl = checkRateLimit(req, "auto-sync", 4, 60_000);
       if (rl.allowed) {
-        autoRunResult = await executeFullSync({
+        autoRunResult = await executeChunkedSync({
           triggerType: "auto_hourly",
           actorId: "auto-hourly-scheduler",
           actorRole: "system",
@@ -197,13 +264,17 @@ module.exports = async (req, res) => {
       }
     }
 
-    const [dbRuns, dbAudit] = await Promise.all([
+    const [dbRuns, dbAudit, nationalSum] = await Promise.all([
       fetchRecentImportRuns(15),
-      actor.role === "admin" || actor.role === "verifikator" ? fetchRecentAuditLogs(25) : Promise.resolve(null)
+      actor.role === "admin" || actor.role === "verifikator" ? fetchRecentAuditLogs(25) : Promise.resolve(null),
+      fetchNationalSummaryFromDb()
     ]);
+
+    const nextChunk = selectTargetChunk(nationalSum?.regionSyncStatus || [], null, null, null);
 
     return res.status(200).json({
       ok: true,
+      scope: "Indonesia (38 Provinsi / 514 Kab/Kota)",
       serverTimeIso: new Date().toISOString(),
       autoSyncEnabled: true,
       autoSyncInProgress: SYNC_IN_FLIGHT,
@@ -212,7 +283,10 @@ module.exports = async (req, res) => {
       lastSyncIso: schedule.lastSyncIso,
       nextSyncIso: schedule.nextSyncIso,
       remainingSeconds: schedule.remainingSeconds,
-      cronSchedule: "Otomatis setiap 1 jam (Auto-Sync Engine) + Cron Harian 02:00 UTC (10:00 WITA)",
+      cronSchedule: "Otomatis bertahap per pulau/provinsi tiap 1 jam (Auto-Sync Chunked Engine) + Cron Harian 02:00 UTC",
+      chunks: SYNC_CHUNKS.map((c) => ({ key: c.key, label: c.label, provinceCount: c.codes.length })),
+      nextChunkToSync: nextChunk,
+      regionSyncStatus: nationalSum?.regionSyncStatus || [],
       actorRole: actor.role,
       authenticated: actor.authenticated,
       adminTokenConfigured: Boolean(process.env.ADMIN_API_TOKEN),
@@ -223,39 +297,33 @@ module.exports = async (req, res) => {
     });
   }
 
-  // POST: pemicu manual paksa (wajib Admin / Operator / Cron)
+  // POST: pemicu chunked sync manual (Admin / Operator / Cron)
   if (!isCron) {
-    const rl = checkRateLimit(req, "sync-post", 6, 60_000);
+    const rl = checkRateLimit(req, "sync-post", 12, 60_000);
     if (!rl.allowed) {
       return res.status(429).json({ ok: false, error: "Terlalu banyak permintaan sinkronisasi. Coba lagi 1 menit." });
     }
     if (!process.env.ADMIN_API_TOKEN && !process.env.OPERATOR_API_TOKEN) {
-      return res.status(503).json({
-        ok: false,
-        error: "Token Admin/Operator belum dikonfigurasi pada Vercel Environment Variables."
-      });
+      return res.status(503).json({ ok: false, error: "Token Admin/Operator belum dikonfigurasi pada Vercel Environment Variables." });
     }
     if (!hasRole(actor, ["admin", "operator"])) {
-      return res.status(403).json({
-        ok: false,
-        error: "Akses ditolak. Pemicu manual paksa di luar siklus 1 jam hanya untuk Operator atau Administrator."
-      });
+      return res.status(403).json({ ok: false, error: "Akses ditolak. Pemicu manual hanya untuk Operator atau Administrator." });
     }
   }
 
   try {
-    const execRes = await executeFullSync({
+    const body = req.body || {};
+    const execRes = await executeChunkedSync({
       triggerType: isCron ? "cron" : "manual_admin",
       actorId: actor.actorId,
       actorRole: actor.role,
-      ipHash: getClientIpHash(req)
+      ipHash: getClientIpHash(req),
+      region: req.query?.region || body.region,
+      province: req.query?.province || body.province,
+      chunkKey: req.query?.chunk || body.chunk
     });
     return res.status(200).json({ ok: true, ...execRes });
   } catch (err) {
-    return res.status(500).json({
-      ok: false,
-      error: "Sinkronisasi gagal dijalankan",
-      detail: String(err?.message || err)
-    });
+    return res.status(500).json({ ok: false, error: "Sinkronisasi chunk gagal dijalankan", detail: String(err?.message || err) });
   }
 };

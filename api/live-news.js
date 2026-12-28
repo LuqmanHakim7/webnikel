@@ -1,27 +1,27 @@
 /**
  * Vercel Serverless Function: GET /api/live-news
  * Mengambil umpan berita publik terkait pertambangan multi-komoditas, perizinan,
- * lingkungan, dan penegakan hukum di Sulawesi Tengah & Sulawesi Tenggara via Google News RSS.
+ * lingkungan, dan penegakan hukum di seluruh Indonesia (7 Pulau / 38 Provinsi) via Google News RSS.
  */
 
 const { setSecurityHeaders, fetchWithRetry } = require("./_lib/auth");
 
 const FEEDS = [
   {
-    id: "sulteng",
-    url: "https://news.google.com/rss/search?q=tambang+(%22Sulawesi+Tengah%22+OR+Morowali+OR+Poboya+OR+%22Parigi+Moutong%22+OR+Banggai+OR+Poso+OR+Donggala)&hl=id&gl=ID&ceid=ID:id"
+    id: "nasional_minerba",
+    url: "https://news.google.com/rss/search?q=tambang+(ESDM+OR+Minerba+OR+IUP+OR+WIUP+OR+RKAB)+Indonesia&hl=id&gl=ID&ceid=ID:id"
   },
   {
-    id: "sultra",
-    url: "https://news.google.com/rss/search?q=tambang+(%22Sulawesi+Tenggara%22+OR+Konawe+OR+Kolaka+OR+Buton+OR+Bombana+OR+Kendari+OR+Muna)&hl=id&gl=ID&ceid=ID:id"
+    id: "sulawesi_maluku_papua",
+    url: "https://news.google.com/rss/search?q=tambang+(Sulawesi+OR+Morowali+OR+Konawe+OR+Halmahera+OR+Maluku+OR+Papua+OR+Freeport)&hl=id&gl=ID&ceid=ID:id"
   },
   {
-    id: "penegakan",
-    url: "https://news.google.com/rss/search?q=(%22tambang+ilegal%22+OR+PETI+OR+%22Satgas+PKH%22+OR+%22IUP+dicabut%22+OR+Gakkum)+Sulawesi&hl=id&gl=ID&ceid=ID:id"
+    id: "kalimantan_sumatera",
+    url: "https://news.google.com/rss/search?q=tambang+(Kalimantan+OR+Batubara+OR+Sumatera+OR+Bangka+OR+Timah+OR+Bauksit)+Indonesia&hl=id&gl=ID&ceid=ID:id"
   },
   {
-    id: "energi_esdm",
-    url: "https://news.google.com/rss/search?q=(ESDM+OR+Minerba+OR+%22panas+bumi%22+OR+migas+OR+aspal+OR+silika)+(%22Sulawesi+Tengah%22+OR+%22Sulawesi+Tenggara%22)&hl=id&gl=ID&ceid=ID:id"
+    id: "penegakan_hukum",
+    url: "https://news.google.com/rss/search?q=(%22tambang+ilegal%22+OR+PETI+OR+%22Satgas+PKH%22+OR+%22IUP+dicabut%22+OR+Gakkum)+Indonesia&hl=id&gl=ID&ceid=ID:id"
   }
 ];
 
@@ -43,20 +43,34 @@ function getTag(xml, tag) {
 
 function classifyNews(title) {
   const t = title.toLowerCase();
-  let provinsi = "Sulteng & Sultra";
+  let provinsi = "Nasional (Indonesia)";
   if (/morowali|palu|poboya|parigi|donggala|poso|banggai|buol|tolitoli|sigi|tojo una|sulteng|sulawesi tengah/.test(t)) {
     provinsi = "Sulawesi Tengah";
   } else if (/konawe|kolaka|buton|bombana|wawonii|kendari|baubau|muna|wakatobi|sultra|sulawesi tenggara/.test(t)) {
     provinsi = "Sulawesi Tenggara";
+  } else if (/sulawesi selatan|makassar|luwu|sorowako|sulawesi utara|manado|gorontalo|sulawesi barat/.test(t)) {
+    provinsi = "Sulawesi Lainnya";
+  } else if (/kalimantan|kaltim|kalsel|kalteng|kalbar|kaltara|samarinda|kutai|berau|banjarmasin/.test(t)) {
+    provinsi = "Kalimantan";
+  } else if (/sumatera|aceh|riau|jambi|palembang|bangka|belitung|lampung|bengkulu|medan|padang/.test(t)) {
+    provinsi = "Sumatera";
+  } else if (/jawa|banten|bandung|semarang|surabaya|yogyakarta|jakarta|cikotok|tumpang pitu|banyuwangi/.test(t)) {
+    provinsi = "Jawa";
+  } else if (/bali|ntb|ntt|sumbawa|lombok|flores|kupang|bima/.test(t)) {
+    provinsi = "Bali-Nusa Tenggara";
+  } else if (/maluku|halmahera|weda|obi|ternate|ambon/.test(t)) {
+    provinsi = "Maluku";
+  } else if (/papua|freeport|mimika|timika|raja ampat|sorong|jayapura|grasberg/.test(t)) {
+    provinsi = "Papua";
   }
 
   let komoditas = "Multi-Komoditas / Umum";
-  if (/nikel|smelter|imip|vdni|gni|ore|laterit/.test(t)) komoditas = "Mineral Logam (Nikel)";
-  else if (/emas|peti|tromol|poboya|cpm|buranga|rarowatu|tembaga|besi|mangan|kromit/.test(t)) komoditas = "Mineral Logam (Emas/Lainnya)";
-  else if (/aspal|buton|bitumen|batubara/.test(t)) komoditas = "Batubara & Bitumen Padat";
+  if (/nikel|smelter|imip|vdni|gni|weda|obi|ore|laterit/.test(t)) komoditas = "Mineral Logam (Nikel)";
+  else if (/emas|peti|tromol|poboya|cpm|freeport|tembaga|timah|bauksit|besi|mangan|kromit/.test(t)) komoditas = "Mineral Logam (Emas/Tembaga/Timah)";
+  else if (/batubara|aspal|buton|bitumen/.test(t)) komoditas = "Batubara & Bitumen Padat";
   else if (/silika|kuarsa|gamping|dolomit|kaolin|bentonit/.test(t)) komoditas = "MBL Jenis Tertentu";
   else if (/batuan|pasir|galian|marmer|mblb|andesit|granit|sirtu/.test(t)) komoditas = "Batuan / MBLB";
-  else if (/panas bumi|geothermal|migas|senoro|matindok|bbm/.test(t)) komoditas = "Energi Non-Minerba";
+  else if (/panas bumi|geothermal|migas|bbm|minyak|gas/.test(t)) komoditas = "Energi Non-Minerba";
 
   let kategori = "Berita Pertambangan";
   if (/ilegal|peti|segel|tangkap|sita|tersangka|korupsi|pidana|satgas pkh|gakkum|tipikor|dicabut|denda|polisi|kejagung|kejati/.test(t)) {

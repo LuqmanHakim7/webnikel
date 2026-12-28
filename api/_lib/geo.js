@@ -7,30 +7,35 @@
 
 const crypto = require("crypto");
 
-// Bounding box inklusif Sulawesi Tengah + Sulawesi Tenggara (dengan margin pulau kecil)
-const SULTENG_SULTRA_BBOX = {
-  minLng: 119.0,
-  maxLng: 124.8,
-  minLat: -6.3,
-  maxLat: 1.5
+// Bounding box inklusif seluruh wilayah NKRI (Sabang–Merauke, Miangas–Rote, EPSG:4326)
+const INDONESIA_BBOX = {
+  minLng: 94.5,
+  maxLng: 141.6,
+  minLat: -11.5,
+  maxLat: 6.5
 };
+// Alias kompatibilitas mundur
+const SULTENG_SULTRA_BBOX = INDONESIA_BBOX;
 
 function isValidCoord(lng, lat) {
   if (typeof lng !== "number" || typeof lat !== "number") return false;
   if (!Number.isFinite(lng) || !Number.isFinite(lat)) return false;
-  // Cegah tertukarnya lat/lng untuk wilayah Indonesia (lng ~ 95..141, lat ~ -11..6)
   if (lng < -180 || lng > 180 || lat < -90 || lat > 90) return false;
   return true;
 }
 
-function isInStudyBbox(lng, lat) {
+function isInIndonesiaBbox(lng, lat) {
   if (!isValidCoord(lng, lat)) return false;
   return (
-    lng >= SULTENG_SULTRA_BBOX.minLng &&
-    lng <= SULTENG_SULTRA_BBOX.maxLng &&
-    lat >= SULTENG_SULTRA_BBOX.minLat &&
-    lat <= SULTENG_SULTRA_BBOX.maxLat
+    lng >= INDONESIA_BBOX.minLng &&
+    lng <= INDONESIA_BBOX.maxLng &&
+    lat >= INDONESIA_BBOX.minLat &&
+    lat <= INDONESIA_BBOX.maxLat
   );
+}
+
+function isInStudyBbox(lng, lat) {
+  return isInIndonesiaBbox(lng, lat);
 }
 
 function detectSwappedCoord(lng, lat) {
@@ -218,7 +223,7 @@ function validateGeoJSONGeometry(geometry) {
     errors.push("Terindikasi urutan latitude/longitude tertukar — gunakan format GeoJSON [longitude, latitude] EPSG:4326");
   }
   if (outOfStudy) {
-    errors.push("Koordinat berada di luar batas cakupan Sulawesi Tengah & Sulawesi Tenggara");
+    errors.push("Koordinat berada di luar batas wilayah NKRI (EPSG:4326: bujur 94.5°–141.6° BT, lintang -11.5°–6.5° LU)");
   }
 
   return {
@@ -262,8 +267,10 @@ function computeSha256(payload) {
 }
 
 module.exports = {
+  INDONESIA_BBOX,
   SULTENG_SULTRA_BBOX,
   isValidCoord,
+  isInIndonesiaBbox,
   isInStudyBbox,
   detectSwappedCoord,
   pointInGeometry,

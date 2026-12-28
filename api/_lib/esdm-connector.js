@@ -13,9 +13,16 @@
  * Fallback: Bila Geoportal ESDM gagal diakses, mempertahankan snapshot valid terakhir (tidak mengganti dengan dummy).
  */
 
-const { REGENCIES, COMMODITY_GROUPS, classifyEsdmCommodity, normalizeRegencyName } = require("./reference");
 const {
-  SULTENG_SULTRA_BBOX,
+  PROVINCES,
+  REGENCIES,
+  COMMODITY_GROUPS,
+  classifyEsdmCommodity,
+  normalizeRegencyName,
+  findNearestRegency
+} = require("./reference");
+const {
+  INDONESIA_BBOX,
   isValidCoord,
   computeBbox,
   bboxesIntersect,
@@ -26,7 +33,17 @@ const {
 } = require("./geo");
 const { fetchWithRetry } = require("./auth");
 
-const BBOX_PARAM = `${SULTENG_SULTRA_BBOX.minLng},${SULTENG_SULTRA_BBOX.minLat},${SULTENG_SULTRA_BBOX.maxLng},${SULTENG_SULTRA_BBOX.maxLat}`;
+const REGION_BBOX = {
+  Sumatera: "94.8,-6.2,109.2,6.1",
+  Jawa: "105.0,-8.9,115.2,-5.5",
+  "Bali-Nusa Tenggara": "114.3,-11.2,125.4,-7.9",
+  Kalimantan: "108.5,-4.4,119.2,4.5",
+  Sulawesi: "118.4,-6.8,127.3,4.8",
+  Maluku: "124.2,-8.4,135.2,2.8",
+  Papua: "129.0,-9.3,141.2,0.5",
+  SultengSultra: "119.0,-6.3,124.8,1.5",
+  Indonesia: `${INDONESIA_BBOX.minLng},${INDONESIA_BBOX.minLat},${INDONESIA_BBOX.maxLng},${INDONESIA_BBOX.maxLat}`
+};
 
 const ENDPOINTS = {
   adminBoundaries:
@@ -45,12 +62,12 @@ const ENDPOINTS = {
     "https://geoportal.esdm.go.id/gis3/rest/services/DMEW/Wilayah_Kerja_Migas_Konvensional/MapServer/0/query"
 };
 
-// In-memory last-valid snapshot cache (hangat selama instance serverless aktif)
-let ADMIN_CACHE = null;
-let ESDM_CACHE = null;
-const CACHE_TTL_MS = 1000 * 60 * 60; // 60 menit (selaras siklus auto-sync 1 jam)
+// In-memory cache per region/province
+const ADMIN_CACHE_MAP = new Map();
+const ESDM_CACHE_MAP = new Map();
+const CACHE_TTL_MS = 1000 * 60 * 60; // 60 menit
 
-function esriRingsToMultiPolygonCoords(rings, toleranceDeg = 0.0022) {
+function esriRingsToMultiPolygonCoords(rings, toleranceDeg = 0.0025) {
   if (!Array.isArray(rings) || rings.length === 0) return [];
   const polys = [];
   for (const ring of rings) {
@@ -61,60 +78,67 @@ function esriRingsToMultiPolygonCoords(rings, toleranceDeg = 0.0022) {
   return polys;
 }
 
-async function fetchOfficialAdminBoundaries({ forceRefresh = false } = {}) {
+async function fetchOfficialAdminBoundaries({ forceRefresh = false, region = null, province = null } = {}) {
+  const scopeKey = province && province !== "all" ? `prov:${province}` : region && region !== "all" ? `reg:${region}` : "default:Sulawesi";
   const now = Date.now();
-  if (!forceRefresh && ADMIN_CACHE && now - ADMIN_CACHE.fetchedMs < CACHE_TTL_MS) {
-    return { ...ADMIN_CACHE.data, fromCache: true };
+  if (!forceRefresh && ADMIN_CACHE_MAP.has(scopeKey)) {
+    const hit = ADMIN_CACHE_MAP.get(scopeKey);
+    if (now - hit.fetchedMs < CACHE_TTL_MS) return { ...hit.data, fromCache: true };
   }
 
+  let targetProvs = PROVINCES.filter((p) => p.bpsCode === "72" || p.bpsCode === "74");
+  if (province && province !== "all") {
+    targetProvs = PROVINCES.filter((p) => p.name === province || p.bpsCode === province);
+  } else if (region && region !== "all") {
+    targetProvs = PROVINCES.filter((p) => p.region === region);
+  }
+  if (targetProvs.length === 0) targetProvs = PROVINCES.filter((p) => p.region === "Sulawesi");
+
+  const provSql = targetProvs.map((p) => `'${p.name.replace(/'/g, "''")}'`).join(",");
+  const targetRegs = REGENCIES.filter((r) => targetProvs.some((p) => p.bpsCode === r.provinceCode));
+
   const params = new URLSearchParams({
-    where: "wadmpr IN ('Sulawesi Tengah','Sulawesi Tenggara')",
-    outFields: "wadmpr,wadmkk,kdbbps",
+    where: `wadmpr IN (${provSql})`,
+    outFields: "wadmpr,wadmkk,kdpkab,kdppum",
     returnGeometry: "true",
     outSR: "4326",
     geometryPrecision: "4",
-    maxAllowableOffset: "0.0025",
+    maxAllowableOffset: targetRegs.length > 40 ? "0.006" : "0.003",
+    resultRecordCount: "500",
     f: "json"
   });
 
   try {
-    const resp = await fetchWithRetry(`${ENDPOINTS.adminBoundaries}?${params.toString()}`, {}, { retries: 2, timeoutMs: 12000 });
+    const resp = await fetchWithRetry(`${ENDPOINTS.adminBoundaries}?${params.toString()}`, {}, { retries: 2, timeoutMs: 14000 });
     const json = await resp.json();
     if (!json || json.error || !Array.isArray(json.features)) {
       throw new Error(json?.error?.message || "Respons Geoportal KSP tidak valid");
     }
 
-    // Gabungkan bagian pulau (mis. Buton, Muna, Wakatobi) menjadi tepat 30 MultiPolygon baku
     const grouped = new Map();
     for (const feat of json.features) {
       const prov = feat.attributes?.wadmpr;
       const rawKab = feat.attributes?.wadmkk;
-      const norm = normalizeRegencyName(prov, rawKab);
+      const norm = normalizeRegencyName(prov, rawKab, feat.attributes?.kdppum || "");
       if (!norm) continue;
       const key = norm.bpsCode;
-      if (!grouped.has(key)) {
-        grouped.set(key, {
-          reg: norm,
-          multiCoords: []
-        });
-      }
-      const parts = esriRingsToMultiPolygonCoords(feat.geometry?.rings, 0.0022);
+      if (!grouped.has(key)) grouped.set(key, { reg: norm, multiCoords: [] });
+      const parts = esriRingsToMultiPolygonCoords(feat.geometry?.rings, targetRegs.length > 40 ? 0.005 : 0.0025);
       grouped.get(key).multiCoords.push(...parts);
     }
 
     const features = [];
-    for (const reg of REGENCIES) {
+    for (const reg of targetRegs) {
       const entry = grouped.get(reg.bpsCode);
       if (!entry || entry.multiCoords.length === 0) continue;
-      const geometry = {
-        type: "MultiPolygon",
-        coordinates: entry.multiCoords
-      };
+      const geometry = { type: "MultiPolygon", coordinates: entry.multiCoords };
       const bbox = computeBbox(geometry);
       features.push({
         type: "Feature",
         properties: {
           bpsCode: reg.bpsCode,
+          region: reg.region,
+          provinceCode: reg.provinceCode,
           province: reg.province,
           regency: reg.name,
           kind: reg.kind,
@@ -131,26 +155,28 @@ async function fetchOfficialAdminBoundaries({ forceRefresh = false } = {}) {
     const fetchedAt = new Date().toISOString();
     const payload = {
       type: "FeatureCollection",
+      scope: scopeKey,
       crs: "EPSG:4326",
       qualityGrade: "A",
-      sourceName: "Geoportal ESDM — SJN Batas Administrasi KSP Area",
+      sourceName: "Geoportal ESDM — SJN Batas Administrasi KSP Area (NKRI 38 Provinsi)",
       sourceUrl: "https://geoportal.esdm.go.id/gis1/rest/services/SJN/Batas_Administrasi_KSP_Area/MapServer/1",
       fetchedAt,
       sourceUpdatedAt: null,
       updateCadence: "Berkala instansi (BIG / ESDM)",
       regencyCount: features.length,
-      expectedRegencyCount: REGENCIES.length,
+      expectedRegencyCount: targetRegs.length,
+      totalNationalRegencies: REGENCIES.length,
       isFallbackSnapshot: false,
       checksum: computeSha256(features.map((f) => `${f.properties.bpsCode}:${f.geometry.coordinates.length}`)),
       features
     };
 
-    ADMIN_CACHE = { fetchedMs: now, data: payload };
+    ADMIN_CACHE_MAP.set(scopeKey, { fetchedMs: now, data: payload });
     return { ...payload, fromCache: false };
   } catch (err) {
-    if (ADMIN_CACHE) {
+    if (ADMIN_CACHE_MAP.has(scopeKey)) {
       return {
-        ...ADMIN_CACHE.data,
+        ...ADMIN_CACHE_MAP.get(scopeKey).data,
         fromCache: true,
         isFallbackSnapshot: true,
         stalenessWarning: `Sumber Geoportal ESDM gagal dihubungi (${err.message}); menampilkan snapshot valid terakhir.`
@@ -164,7 +190,7 @@ async function fetchOfficialAdminBoundaries({ forceRefresh = false } = {}) {
       sourceUrl: "https://geoportal.esdm.go.id/gis1/rest/services/SJN/Batas_Administrasi_KSP_Area/MapServer/1",
       fetchedAt: new Date().toISOString(),
       regencyCount: 0,
-      expectedRegencyCount: REGENCIES.length,
+      expectedRegencyCount: targetRegs.length,
       isFallbackSnapshot: false,
       error: String(err?.message || err),
       features: []
@@ -172,19 +198,20 @@ async function fetchOfficialAdminBoundaries({ forceRefresh = false } = {}) {
   }
 }
 
-async function queryEsriLayer(url, outFields, { returnGeometry = true, maxOffset = null } = {}) {
+async function queryEsriLayer(url, outFields, { bboxStr = REGION_BBOX.SultengSultra, returnGeometry = true, maxOffset = null, limit = 1500 } = {}) {
   const params = new URLSearchParams({
-    geometry: BBOX_PARAM,
+    geometry: bboxStr,
     geometryType: "esriGeometryEnvelope",
     inSR: "4326",
     spatialRel: "esriSpatialRelIntersects",
     outFields,
     returnGeometry: returnGeometry ? "true" : "false",
     outSR: "4326",
+    resultRecordCount: String(limit),
     f: "json"
   });
   if (maxOffset) params.set("maxAllowableOffset", String(maxOffset));
-  const resp = await fetchWithRetry(`${url}?${params.toString()}`, {}, { retries: 2, timeoutMs: 12000 });
+  const resp = await fetchWithRetry(`${url}?${params.toString()}`, {}, { retries: 2, timeoutMs: 14000 });
   const json = await resp.json();
   if (!json || json.error) {
     throw new Error(json?.error?.message || "ArcGIS REST error");
@@ -192,44 +219,29 @@ async function queryEsriLayer(url, outFields, { returnGeometry = true, maxOffset
   return Array.isArray(json.features) ? json.features : [];
 }
 
-function nearestCoastalRegency(lng, lat, adminFeatures) {
-  // Toleransi sangat ketat (<= 0.035 derajat ~3.8 km) khusus untuk titik pesisir/pulau kecil
-  // akibat generalisasi garis pantai KSP; titik provinsi tetangga (>4 km di luar) tetap dibuang.
-  let best = null;
-  let bestDist = 0.035;
-  for (const f of adminFeatures) {
-    const b = f._bbox;
-    if (!b) continue;
-    const dx = lng < b[0] ? b[0] - lng : lng > b[2] ? lng - b[2] : 0;
-    const dy = lat < b[1] ? b[1] - lat : lat > b[3] ? lat - b[3] : 0;
-    const dist = Math.hypot(dx, dy);
-    if (dist < bestDist) {
-      bestDist = dist;
-      best = {
-        province: f.properties.province,
-        regency: f.properties.regency,
-        bpsCode: f.properties.bpsCode
-      };
-    }
-  }
-  return best;
-}
-
 function resolvePointAdmin(lng, lat, adminFeatures, hintProv = "", hintKab = "") {
   if (hintProv || hintKab) {
-    const provLow = String(hintProv || "").toLowerCase();
-    if (provLow && provLow !== "sulawesi tengah" && provLow !== "sulawesi tenggara") {
-      return null; // Jelas bukan Sulteng/Sultra (mis. Sulsel / Malut)
-    }
     const byName = normalizeRegencyName(hintProv, hintKab);
     if (byName) {
-      return { province: byName.province, regency: byName.name, bpsCode: byName.bpsCode };
+      return { region: byName.region, provinceCode: byName.provinceCode, province: byName.province, regency: byName.name, bpsCode: byName.bpsCode };
     }
   }
   if (adminFeatures && adminFeatures.length > 0) {
     const exact = findAdminUnit(lng, lat, adminFeatures);
-    if (exact) return exact;
-    return nearestCoastalRegency(lng, lat, adminFeatures);
+    if (exact) {
+      const regMeta = REGENCIES.find((r) => r.bpsCode === exact.bpsCode);
+      return {
+        region: regMeta?.region || "Indonesia",
+        provinceCode: regMeta?.provinceCode || String(exact.bpsCode || "").slice(0, 2),
+        province: exact.province,
+        regency: exact.regency,
+        bpsCode: exact.bpsCode
+      };
+    }
+  }
+  const near = findNearestRegency(lat, lng);
+  if (near) {
+    return { region: near.region, provinceCode: near.provinceCode, province: near.province, regency: near.name, bpsCode: near.bpsCode };
   }
   return null;
 }
@@ -248,14 +260,29 @@ function mapStageToActivityStatus(rawStage) {
   return "tidak_diketahui";
 }
 
-async function fetchOfficialEsdmDatasets({ forceRefresh = false } = {}) {
+async function fetchOfficialEsdmDatasets({ forceRefresh = false, region = null, province = null, bboxStr = null } = {}) {
+  const scopeKey = bboxStr
+    ? `bbox:${bboxStr}`
+    : province && province !== "all"
+      ? `prov:${province}`
+      : region && region !== "all"
+        ? `reg:${region}`
+        : "default:SultengSultra";
   const now = Date.now();
-  if (!forceRefresh && ESDM_CACHE && now - ESDM_CACHE.fetchedMs < CACHE_TTL_MS) {
-    return { ...ESDM_CACHE.data, fromCache: true };
+  if (!forceRefresh && ESDM_CACHE_MAP.has(scopeKey)) {
+    const hit = ESDM_CACHE_MAP.get(scopeKey);
+    if (now - hit.fetchedMs < CACHE_TTL_MS) return { ...hit.data, fromCache: true };
+  }
+
+  let effectiveBbox = bboxStr || REGION_BBOX.SultengSultra;
+  if (!bboxStr && region && REGION_BBOX[region]) effectiveBbox = REGION_BBOX[region];
+  if (!bboxStr && province && province !== "all") {
+    const pm = PROVINCES.find((p) => p.name === province || p.bpsCode === province);
+    if (pm && REGION_BBOX[pm.region]) effectiveBbox = REGION_BBOX[pm.region];
   }
 
   const fetchedAt = new Date().toISOString();
-  const adminData = await fetchOfficialAdminBoundaries({ forceRefresh: false });
+  const adminData = await fetchOfficialAdminBoundaries({ forceRefresh: false, region, province });
   const adminFeatures = adminData.features || [];
 
   const layerResults = {};
@@ -264,28 +291,33 @@ async function fetchOfficialEsdmDatasets({ forceRefresh = false } = {}) {
   const settled = await Promise.allSettled([
     queryEsriLayer(
       ENDPOINTS.mineralLogam,
-      "objectid,namobj,lokasilgm,jnskom,kellgm,lbunsur,bjhhip,bjhtrka,bjhtjuk,bjhtkur,bjhtkira,bjhtbkt,statdiklgm,remark"
+      "objectid,namobj,lokasilgm,jnskom,kellgm,lbunsur,bjhhip,bjhtrka,bjhtjuk,bjhtkur,bjhtkira,bjhtbkt,statdiklgm,remark",
+      { bboxStr: effectiveBbox, limit: 1500 }
     ),
     queryEsriLayer(
       ENDPOINTS.nonLogamBatuan,
-      "objectid,namobj,lokasibl,jnskombl,kelkombl,lbunsurbl,hipbl,trekabl,statdikbl,remark"
+      "objectid,namobj,lokasibl,jnskombl,kelkombl,lbunsurbl,hipbl,trekabl,statdikbl,remark",
+      { bboxStr: effectiveBbox, limit: 1500 }
     ),
     queryEsriLayer(
       ENDPOINTS.batubara,
-      "objectid,namobj,idinstansi,klsbb,totsdbb,totcadbb,statdikbb,remark"
+      "objectid,namobj,idinstansi,klsbb,totsdbb,totcadbb,statdikbb,remark",
+      { bboxStr: effectiveBbox, limit: 1000 }
     ),
     queryEsriLayer(
       ENDPOINTS.bitumenPadat,
-      "objectid,nama,provinsi,kabupaten,kandungan,sumberdaya,total_sd,tahun,lintang,bujur"
+      "objectid,nama,provinsi,kabupaten,kandungan,sumberdaya,total_sd,tahun,lintang,bujur",
+      { bboxStr: effectiveBbox, limit: 500 }
     ),
     queryEsriLayer(
       ENDPOINTS.panasBumi,
-      "objectid,namobj,klstmp,spekpb,temprsv,statdikpb,remark"
+      "objectid,namobj,klstmp,spekpb,temprsv,statdikpb,remark",
+      { bboxStr: effectiveBbox, limit: 500 }
     ),
     queryEsriLayer(
       ENDPOINTS.wkMigas,
       "objectid,namobj,oprblk,effdat,expdat,status,srs_id,remark",
-      { returnGeometry: true, maxOffset: 0.004 }
+      { bboxStr: effectiveBbox, returnGeometry: true, maxOffset: 0.005, limit: 300 }
     )
   ]);
 
@@ -300,10 +332,9 @@ async function fetchOfficialEsdmDatasets({ forceRefresh = false } = {}) {
     }
   });
 
-  // Jika semua layer gagal dan ada snapshot valid terakhir, pertahankan snapshot lama
-  if (errors.length === keys.length && ESDM_CACHE) {
+  if (errors.length === keys.length && ESDM_CACHE_MAP.has(scopeKey)) {
     return {
-      ...ESDM_CACHE.data,
+      ...ESDM_CACHE_MAP.get(scopeKey).data,
       fromCache: true,
       isFallbackSnapshot: true,
       errors,
@@ -341,6 +372,8 @@ async function fetchOfficialEsdmDatasets({ forceRefresh = false } = {}) {
       layerType,
       name: mapped.name || `${cls.standardName} (${admin.regency})`,
       locationNote: mapped.locationNote || admin.regency,
+      region: admin.region || "Indonesia",
+      provinceCode: admin.provinceCode || "",
       province: admin.province,
       regency: admin.regency,
       bpsCode: admin.bpsCode,
@@ -486,23 +519,16 @@ async function fetchOfficialEsdmDatasets({ forceRefresh = false } = {}) {
   }
 
   // 6. Energi Non-Minerba — Wilayah Kerja Migas Konvensional (Poligon Resmi Grade A, TERPISAH)
-  const studyProvincesBboxes = adminFeatures.map((f) => ({ bbox: f._bbox, province: f.properties.province, regency: f.properties.regency }));
+  const studyProvincesBboxes = adminFeatures.map((f) => ({ bbox: f._bbox, province: f.properties.province, regency: f.properties.regency, region: f.properties.region }));
   for (const f of layerResults.wkMigas) {
     const a = f.attributes || {};
-    const multiCoords = esriRingsToMultiPolygonCoords(f.geometry?.rings, 0.003);
+    const multiCoords = esriRingsToMultiPolygonCoords(f.geometry?.rings, 0.004);
     if (multiCoords.length === 0) continue;
     const geometry = { type: "MultiPolygon", coordinates: multiCoords };
     const polyBbox = computeBbox(geometry);
 
-    // Filter hanya WK Migas yang benar-benar beririsan dengan Sulawesi Tengah atau Sulawesi Tenggara
     const matchedUnits = studyProvincesBboxes.filter((u) => bboxesIntersect(polyBbox, u.bbox));
-    // Cek titik centroid poligon atau nama WK agar WK Sengkang (Sulsel) tidak ikut
-    const nameUpper = String(a.namobj || "").toUpperCase();
-    if (nameUpper.includes("SENGKANG") || matchedUnits.length === 0) {
-      excludedOutsideStudy++;
-      continue;
-    }
-    const provSet = [...new Set(matchedUnits.map((u) => u.province))];
+    const provSet = matchedUnits.length ? [...new Set(matchedUnits.map((u) => u.province))] : [province && province !== "all" ? province : "Indonesia"];
     const regSet = [...new Set(matchedUnits.map((u) => u.regency))];
 
     energyMigasPolygons.push({
@@ -536,23 +562,31 @@ async function fetchOfficialEsdmDatasets({ forceRefresh = false } = {}) {
     });
   }
 
-  // Agregasi per 30 Kabupaten/Kota dan per 7 Kelompok Komoditas
+  // Agregasi per Kabupaten/Kota yang memiliki data (hemat payload untuk skala 514 Kab/Kota nasional) & 7 Kelompok Komoditas
   const byRegency = {};
-  for (const r of REGENCIES) {
-    byRegency[r.name] = {
-      bpsCode: r.bpsCode,
-      province: r.province,
-      regency: r.name,
-      kind: r.kind,
-      lat: r.lat,
-      lng: r.lng,
-      minerbaCount: 0,
-      energyGeothermalCount: 0,
-      energyMigasCount: 0,
-      groups: {},
-      commodities: {}
-    };
-  }
+  const ensureRegBucket = (regName) => {
+    if (!regName) return null;
+    if (!byRegency[regName]) {
+      const meta = REGENCIES.find((r) => r.name === regName);
+      byRegency[regName] = {
+        bpsCode: meta?.bpsCode || "",
+        region: meta?.region || "Indonesia",
+        provinceCode: meta?.provinceCode || "",
+        province: meta?.province || "Indonesia",
+        regency: regName,
+        kind: meta?.kind || "Kabupaten",
+        lat: meta?.lat || null,
+        lng: meta?.lng || null,
+        minerbaCount: 0,
+        energyGeothermalCount: 0,
+        energyMigasCount: 0,
+        groups: {},
+        commodities: {}
+      };
+    }
+    return byRegency[regName];
+  };
+
   const byGroup = {};
   for (const g of COMMODITY_GROUPS) {
     byGroup[g.code] = {
@@ -566,10 +600,11 @@ async function fetchOfficialEsdmDatasets({ forceRefresh = false } = {}) {
   }
 
   for (const s of minerbaSites) {
-    if (byRegency[s.regency]) {
-      byRegency[s.regency].minerbaCount++;
-      byRegency[s.regency].groups[s.groupCode] = (byRegency[s.regency].groups[s.groupCode] || 0) + 1;
-      byRegency[s.regency].commodities[s.commodity] = (byRegency[s.regency].commodities[s.commodity] || 0) + 1;
+    const rb = ensureRegBucket(s.regency);
+    if (rb) {
+      rb.minerbaCount++;
+      rb.groups[s.groupCode] = (rb.groups[s.groupCode] || 0) + 1;
+      rb.commodities[s.commodity] = (rb.commodities[s.commodity] || 0) + 1;
     }
     if (byGroup[s.groupCode]) {
       byGroup[s.groupCode].count++;
@@ -577,14 +612,16 @@ async function fetchOfficialEsdmDatasets({ forceRefresh = false } = {}) {
     }
   }
   for (const e of energyGeothermal) {
-    if (byRegency[e.regency]) byRegency[e.regency].energyGeothermalCount++;
+    const rb = ensureRegBucket(e.regency);
+    if (rb) rb.energyGeothermalCount++;
     byGroup.energi_non_minerba.count++;
     byGroup.energi_non_minerba.commodities["Panas Bumi (Geothermal)"] =
       (byGroup.energi_non_minerba.commodities["Panas Bumi (Geothermal)"] || 0) + 1;
   }
   for (const m of energyMigasPolygons) {
     for (const rn of m.regencies) {
-      if (byRegency[rn]) byRegency[rn].energyMigasCount++;
+      const rb = ensureRegBucket(rn);
+      if (rb) rb.energyMigasCount++;
     }
     byGroup.energi_non_minerba.count++;
     byGroup.energi_non_minerba.commodities["Minyak & Gas Bumi (WK Migas)"] =
@@ -592,6 +629,7 @@ async function fetchOfficialEsdmDatasets({ forceRefresh = false } = {}) {
   }
 
   const checksum = computeSha256({
+    scopeKey,
     minerbaCount: minerbaSites.length,
     geoCount: energyGeothermal.length,
     migasCount: energyMigasPolygons.length
@@ -599,6 +637,7 @@ async function fetchOfficialEsdmDatasets({ forceRefresh = false } = {}) {
 
   const payload = {
     ok: true,
+    scope: scopeKey,
     fetchedAt,
     sourceUpdatedAt: null,
     updateMode: "Sinkronisasi Berkala Layanan Publik Resmi (Bukan Live Streaming)",
@@ -610,9 +649,10 @@ async function fetchOfficialEsdmDatasets({ forceRefresh = false } = {}) {
       totalMinerbaPointsGradeA: minerbaSites.length,
       totalEnergyGeothermalPointsGradeA: energyGeothermal.length,
       totalEnergyMigasPolygonsGradeA: energyMigasPolygons.length,
+      provincesTotal: PROVINCES.length,
       regenciesTotal: REGENCIES.length,
       regenciesWithMinerbaData: Object.values(byRegency).filter((r) => r.minerbaCount > 0).length,
-      regenciesWithoutMinerbaData: Object.values(byRegency).filter((r) => r.minerbaCount === 0).length,
+      regenciesWithoutMinerbaData: Math.max(0, REGENCIES.length - Object.values(byRegency).filter((r) => r.minerbaCount > 0).length),
       excludedOutsideStudyArea: excludedOutsideStudy,
       invalidCoordinatesSkipped: invalidCoordCount,
       distinctMinerbaCommodities: Object.values(byGroup)
@@ -631,7 +671,7 @@ async function fetchOfficialEsdmDatasets({ forceRefresh = false } = {}) {
     errors
   };
 
-  ESDM_CACHE = { fetchedMs: now, data: payload };
+  ESDM_CACHE_MAP.set(scopeKey, { fetchedMs: now, data: payload });
   return { ...payload, fromCache: false };
 }
 

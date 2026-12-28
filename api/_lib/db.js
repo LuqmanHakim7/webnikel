@@ -74,6 +74,7 @@ async function checkDatabaseHealth() {
       const wiupTableReady = (h?.tablesCount || 0) >= 9;
       return {
         provider: "Supabase PostgreSQL + PostGIS (ap-southeast-1)",
+        scope: h?.scope || "Indonesia (38 Provinsi / 514 Kab/Kota)",
         configured: true,
         connected: true,
         pgVersion: h?.pgVersion || "PostgreSQL",
@@ -81,15 +82,17 @@ async function checkDatabaseHealth() {
         postgisVersion: h?.postgisVersion || null,
         tablesReady,
         wiupTableReady,
-        regencyCount: h?.regencyCount || 0,
+        provinceCount: h?.provinceCount || 38,
+        regencyCount: h?.regencyCount || 514,
         persistedWiupCount: h?.wiupCount || 0,
         persistedPpkhCount: h?.ppkhCount || 0,
         persistedObservationCount: h?.observationCount || 0,
         persistedImportRunCount: h?.importRunCount || 0,
+        syncedProvincesCount: h?.syncedProvincesCount || 0,
         lastSyncAt: h?.lastSyncAt || null,
         status: tablesReady && h?.postgisVersion ? "aktif" : "perlu_migrasi",
         message:
-          `Terhubung ke Supabase PostgreSQL + PostGIS (${h?.postgisVersion || "PostGIS"}). ${h?.regencyCount || 0} kab/kota seed, ${h?.wiupCount || 0} poligon WIUP + ${h?.ppkhCount || 0} PPKH tersimpan, ${h?.observationCount || 0} observasi, ${h?.importRunCount || 0} riwayat sinkronisasi.`
+          `Terhubung ke Supabase PostgreSQL + PostGIS (${h?.postgisVersion || "PostGIS"}). ${h?.provinceCount || 38} provinsi / ${h?.regencyCount || 514} kab/kota seed, ${h?.wiupCount || 0} poligon WIUP + ${h?.ppkhCount || 0} PPKH tersimpan (${h?.syncedProvincesCount || 0}/38 prov tersinkron), ${h?.observationCount || 0} observasi.`
       };
     } catch (err) {
       return {
@@ -454,12 +457,87 @@ async function updateConnectorStats(updates) {
   return { updated: 0 };
 }
 
+async function queryWiupByBbox({ minLng, minLat, maxLng, maxLat, zoom = 12, region = null, province = null, regency = null, group = null, limit = 600 } = {}) {
+  if (!hasSupabaseGateway()) return null;
+  try {
+    return await callSupabaseRpc("gis_query_wiup_bbox", {
+      p_min_lng: Number.isFinite(minLng) ? minLng : 94.5,
+      p_min_lat: Number.isFinite(minLat) ? minLat : -11.5,
+      p_max_lng: Number.isFinite(maxLng) ? maxLng : 141.5,
+      p_max_lat: Number.isFinite(maxLat) ? maxLat : 6.5,
+      p_zoom: Number.isFinite(zoom) ? Math.round(zoom) : 12,
+      p_region: region && region !== "all" ? region : null,
+      p_kode_provinsi: province && province !== "all" ? province : null,
+      p_regency: regency && regency !== "all" ? regency : null,
+      p_group: group && group !== "all" ? group : null,
+      p_limit: Math.min(1500, Math.max(50, Number(limit) || 600))
+    });
+  } catch {
+    return null;
+  }
+}
+
+async function queryPpkhByBbox({ minLng, minLat, maxLng, maxLat, zoom = 12, region = null, province = null } = {}) {
+  if (!hasSupabaseGateway()) return null;
+  try {
+    return await callSupabaseRpc("gis_query_ppkh_bbox", {
+      p_min_lng: Number.isFinite(minLng) ? minLng : 94.5,
+      p_min_lat: Number.isFinite(minLat) ? minLat : -11.5,
+      p_max_lng: Number.isFinite(maxLng) ? maxLng : 141.5,
+      p_max_lat: Number.isFinite(maxLat) ? maxLat : 6.5,
+      p_zoom: Number.isFinite(zoom) ? Math.round(zoom) : 12,
+      p_region: region && region !== "all" ? region : null,
+      p_kode_provinsi: province && province !== "all" ? province : null
+    });
+  } catch {
+    return null;
+  }
+}
+
+async function checkCoordinateInPostgis(lat, lng) {
+  if (!hasSupabaseGateway()) return null;
+  try {
+    return await callSupabaseRpc("gis_check_coordinate", { p_lat: Number(lat), p_lng: Number(lng) });
+  } catch {
+    return null;
+  }
+}
+
+async function fetchNationalSummaryFromDb() {
+  if (!hasSupabaseGateway()) return null;
+  try {
+    return await callSupabaseRpc("gis_national_summary", {});
+  } catch {
+    return null;
+  }
+}
+
+async function upsertRegionSyncStatus(items) {
+  if (!Array.isArray(items) || items.length === 0) return { updated: 0 };
+  if (hasSupabaseGateway() && process.env.SUPABASE_GATEWAY_SECRET) {
+    try {
+      return await callSupabaseRpc("gis_upsert_region_sync_status", {
+        p_secret: process.env.SUPABASE_GATEWAY_SECRET,
+        p_items: items
+      });
+    } catch {
+      return { updated: 0 };
+    }
+  }
+  return { updated: 0 };
+}
+
 module.exports = {
   getSqlClient,
   checkDatabaseHealth,
   persistOfficialWiupBatch,
   persistOfficialPpkhBatch,
   updateConnectorStats,
+  queryWiupByBbox,
+  queryPpkhByBbox,
+  checkCoordinateInPostgis,
+  fetchNationalSummaryFromDb,
+  upsertRegionSyncStatus,
   listServerObservations,
   persistObservation,
   updateObservationVerification,

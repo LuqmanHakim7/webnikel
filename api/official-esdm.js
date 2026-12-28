@@ -14,16 +14,21 @@ module.exports = async (req, res) => {
   if (req.method === "OPTIONS") return res.status(200).end();
 
   try {
+    const region = String(req.query?.region || "").trim();
     const province = String(req.query?.province || "").trim();
     const regency = String(req.query?.regency || "").trim();
     const group = String(req.query?.group || "").trim();
     const commodity = String(req.query?.commodity || "").trim().toLowerCase();
+    const bboxStr = String(req.query?.bbox || "").trim() || null;
     const format = String(req.query?.format || "json").toLowerCase();
     const force = req.query?.refresh === "1";
 
-    const data = await fetchOfficialEsdmDatasets({ forceRefresh: force });
+    const data = await fetchOfficialEsdmDatasets({ forceRefresh: force, region: region || null, province: province || null, bboxStr });
 
     let filteredSites = data.minerbaSites || [];
+    if (region && region !== "all") {
+      filteredSites = filteredSites.filter((s) => s.region === region);
+    }
     if (province && province !== "all") {
       filteredSites = filteredSites.filter((s) => s.province === province);
     }

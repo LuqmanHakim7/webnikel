@@ -13,7 +13,9 @@ module.exports = async (req, res) => {
 
   try {
     const force = req.query?.refresh === "1";
-    const data = await fetchOfficialAdminBoundaries({ forceRefresh: force });
+    const region = String(req.query?.region || "").trim() || null;
+    const province = String(req.query?.province || "").trim() || null;
+    const data = await fetchOfficialAdminBoundaries({ forceRefresh: force, region, province });
     // Hapus internal _bbox sebelum dikirim ke klien
     const clean = {
       ...data,

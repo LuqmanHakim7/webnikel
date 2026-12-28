@@ -1,57 +1,33 @@
 /**
- * Portal GIS Pertambangan Multi-Komoditas — Normalisasi Ketat (Grade A–E) & 6 Status Hukum Terpisah
+ * Portal GIS Pertambangan Multi-Komoditas Seluruh Indonesia — Normalisasi Ketat (Grade A–E) & 6 Status Hukum Terpisah
  *
- * Mempertahankan seluruh arsip terkurasi dari data/morowali-data.js & data/sulawesi-extras.js,
- * dan melengkapi SETIAP objek dengan:
- * - 9 Metadata Sumber & Kualitas Wajib: source_id, source_url, source_updated_at, fetched_at,
- *   last_verified_at, crs, geometry_type, data_grade, verification_status
- * - 6 Status Hukum Terpisah: status_izin, status_kegiatan, status_pencabutan,
- *   catatan_pengawasan, status_penindakan (wajib referensi resmi), observasi_satelit
+ * Memuat referensi baku 7 Pulau/Region, 38 Provinsi, dan 514 Kabupaten/Kota NKRI dari data/indonesia-admin.js,
+ * mempertahankan arsip terkurasi (Grade C/D/E), serta melengkapi SETIAP objek dengan:
+ * - 9 Metadata Sumber & Kualitas Wajib
+ * - 6 Status Hukum Terpisah
  * - Karantina ketat poligon ilustrasi Grade E agar tidak pernah dicampur dengan Poligon Resmi WIUP Grade A.
  */
 
 (function () {
   "use strict";
 
-  const PROVINCES = [
-    { bpsCode: "72", name: "Sulawesi Tengah", short: "Sulteng", regencyCount: 13 },
-    { bpsCode: "74", name: "Sulawesi Tenggara", short: "Sultra", regencyCount: 17 }
-  ];
+  const ADMIN = window.INDONESIA_ADMIN || {
+    REGIONS: [
+      { id: "Sumatera", name: "Sumatera", lat: -0.2, lng: 101.5, zoom: 6 },
+      { id: "Jawa", name: "Jawa", lat: -7.3, lng: 110.2, zoom: 7 },
+      { id: "Bali-Nusa Tenggara", name: "Bali-Nusa Tenggara", lat: -8.9, lng: 119.8, zoom: 7 },
+      { id: "Kalimantan", name: "Kalimantan", lat: 0.2, lng: 114.2, zoom: 6 },
+      { id: "Sulawesi", name: "Sulawesi", lat: -1.9, lng: 121.4, zoom: 6 },
+      { id: "Maluku", name: "Maluku", lat: -2.2, lng: 128.5, zoom: 6 },
+      { id: "Papua", name: "Papua", lat: -4.2, lng: 136.5, zoom: 6 }
+    ],
+    PROVINCES: [],
+    REGENCIES: []
+  };
 
-  const REGENCIES = [
-    // Sulawesi Tengah (13)
-    { bpsCode: "72.71", province: "Sulawesi Tengah", name: "Kota Palu", kind: "Kota", lat: -0.8917, lng: 119.8707 },
-    { bpsCode: "72.01", province: "Sulawesi Tengah", name: "Kab. Banggai", kind: "Kabupaten", lat: -1.0315, lng: 122.7900 },
-    { bpsCode: "72.07", province: "Sulawesi Tengah", name: "Kab. Banggai Kepulauan", kind: "Kabupaten", lat: -1.3510, lng: 123.2250 },
-    { bpsCode: "72.11", province: "Sulawesi Tengah", name: "Kab. Banggai Laut", kind: "Kabupaten", lat: -1.6180, lng: 123.5120 },
-    { bpsCode: "72.05", province: "Sulawesi Tengah", name: "Kab. Buol", kind: "Kabupaten", lat: 0.9850, lng: 121.3550 },
-    { bpsCode: "72.03", province: "Sulawesi Tengah", name: "Kab. Donggala", kind: "Kabupaten", lat: -0.4350, lng: 119.7700 },
-    { bpsCode: "72.06", province: "Sulawesi Tengah", name: "Kab. Morowali", kind: "Kabupaten", lat: -2.7050, lng: 121.9600 },
-    { bpsCode: "72.12", province: "Sulawesi Tengah", name: "Kab. Morowali Utara", kind: "Kabupaten", lat: -1.9650, lng: 121.3450 },
-    { bpsCode: "72.08", province: "Sulawesi Tengah", name: "Kab. Parigi Moutong", kind: "Kabupaten", lat: 0.0450, lng: 120.2350 },
-    { bpsCode: "72.02", province: "Sulawesi Tengah", name: "Kab. Poso", kind: "Kabupaten", lat: -1.6550, lng: 120.5950 },
-    { bpsCode: "72.10", province: "Sulawesi Tengah", name: "Kab. Sigi", kind: "Kabupaten", lat: -1.3350, lng: 119.9950 },
-    { bpsCode: "72.09", province: "Sulawesi Tengah", name: "Kab. Tojo Una-Una", kind: "Kabupaten", lat: -1.1650, lng: 121.6250 },
-    { bpsCode: "72.04", province: "Sulawesi Tengah", name: "Kab. Tolitoli", kind: "Kabupaten", lat: 0.9350, lng: 120.8250 },
-    // Sulawesi Tenggara (17)
-    { bpsCode: "74.71", province: "Sulawesi Tenggara", name: "Kota Kendari", kind: "Kota", lat: -3.9985, lng: 122.5130 },
-    { bpsCode: "74.72", province: "Sulawesi Tenggara", name: "Kota Baubau", kind: "Kota", lat: -5.4633, lng: 122.6022 },
-    { bpsCode: "74.06", province: "Sulawesi Tenggara", name: "Kab. Bombana", kind: "Kabupaten", lat: -4.8350, lng: 121.8250 },
-    { bpsCode: "74.04", province: "Sulawesi Tenggara", name: "Kab. Buton", kind: "Kabupaten", lat: -5.3150, lng: 122.9250 },
-    { bpsCode: "74.15", province: "Sulawesi Tenggara", name: "Kab. Buton Selatan", kind: "Kabupaten", lat: -5.5850, lng: 122.7150 },
-    { bpsCode: "74.14", province: "Sulawesi Tenggara", name: "Kab. Buton Tengah", kind: "Kabupaten", lat: -5.3250, lng: 122.4150 },
-    { bpsCode: "74.10", province: "Sulawesi Tenggara", name: "Kab. Buton Utara", kind: "Kabupaten", lat: -4.7750, lng: 123.0250 },
-    { bpsCode: "74.01", province: "Sulawesi Tenggara", name: "Kab. Kolaka", kind: "Kabupaten", lat: -4.2250, lng: 121.6050 },
-    { bpsCode: "74.11", province: "Sulawesi Tenggara", name: "Kab. Kolaka Timur", kind: "Kabupaten", lat: -4.0550, lng: 121.9150 },
-    { bpsCode: "74.08", province: "Sulawesi Tenggara", name: "Kab. Kolaka Utara", kind: "Kabupaten", lat: -3.3850, lng: 121.0950 },
-    { bpsCode: "74.02", province: "Sulawesi Tenggara", name: "Kab. Konawe", kind: "Kabupaten", lat: -3.8650, lng: 122.1450 },
-    { bpsCode: "74.12", province: "Sulawesi Tenggara", name: "Kab. Konawe Kepulauan", kind: "Kabupaten", lat: -4.1150, lng: 123.0850 },
-    { bpsCode: "74.05", province: "Sulawesi Tenggara", name: "Kab. Konawe Selatan", kind: "Kabupaten", lat: -4.3250, lng: 122.4550 },
-    { bpsCode: "74.09", province: "Sulawesi Tenggara", name: "Kab. Konawe Utara", kind: "Kabupaten", lat: -3.4150, lng: 122.1850 },
-    { bpsCode: "74.03", province: "Sulawesi Tenggara", name: "Kab. Muna", kind: "Kabupaten", lat: -4.8650, lng: 122.6350 },
-    { bpsCode: "74.13", province: "Sulawesi Tenggara", name: "Kab. Muna Barat", kind: "Kabupaten", lat: -4.8250, lng: 122.4150 },
-    { bpsCode: "74.07", province: "Sulawesi Tenggara", name: "Kab. Wakatobi", kind: "Kabupaten", lat: -5.4250, lng: 123.6950 }
-  ];
+  const REGIONS = ADMIN.REGIONS || [];
+  const PROVINCES = ADMIN.PROVINCES || [];
+  const REGENCIES = ADMIN.REGENCIES || [];
 
   const COMMODITY_GROUPS = [
     { code: "mineral_logam", name: "Mineral Logam", short: "Logam", color: "#0D9488", isMinerba: true, isSeparateEnergy: false, legalBasis: "UU 3/2020 & PP 96/2021 Ps. 2(2)b" },
@@ -64,7 +40,7 @@
   ];
 
   const QUALITY_GRADES = {
-    A: { grade: "A", label: "Resmi Terverifikasi", short: "Grade A", color: "#059669", desc: "Poligon/titik langsung dari layanan publik resmi BIG One Map KSP & Geoportal ESDM (EPSG:4326)." },
+    A: { grade: "A", label: "Resmi Terverifikasi", short: "Grade A", color: "#059669", desc: "Poligon/titik langsung dari layanan publik resmi BIG One Map KSP & Geoportal ESDM (EPSG:4326) se-Indonesia." },
     B: { grade: "B", label: "Dokumen Resmi Didigitasi", short: "Grade B", color: "#0284C7", desc: "Diturunkan dari lampiran koordinat/peta SK resmi yang terdokumentasi." },
     C: { grade: "C", label: "Koordinat Fasilitas Terverifikasi", short: "Grade C", color: "#4F46E5", desc: "Titik lokasi fasilitas (smelter/kawasan industri) terverifikasi — bukan batas konsesi izin." },
     D: { grade: "D", label: "Observasi Satelit / Rilis Penindakan", short: "Grade D", color: "#D97706", desc: "Hasil observasi satelit atau titik rujukan rilis penegakan hukum; bukan batas kadastral maupun bukti pidana otomatis." },
@@ -72,11 +48,12 @@
   };
 
   const GLOSSARY = [
-    { term: "IUP / IUPK", desc: "Izin Usaha Pertambangan (Khusus) untuk tahapan Eksplorasi atau Operasi Produksi." },
-    { term: "WIUP", desc: "Wilayah Izin Usaha Pertambangan — batas poligon izin resmi. Portal ini mengambil 413 poligon resmi WIUP publik dari BIG One Map KSP (Grade A)." },
+    { term: "IUP / IUPK", desc: "Izin Usaha Pertambangan (Khusus) untuk tahapan Eksplorasi atau Operasi Produksi di seluruh Indonesia (38 Provinsi / 514 Kab/Kota)." },
+    { term: "WIUP", desc: "Wilayah Izin Usaha Pertambangan — batas poligon izin resmi. Portal ini mengambil poligon resmi WIUP publik dari BIG One Map KSP (Grade A) untuk seluruh Indonesia." },
     { term: "PPKH / IPPKH", desc: "Persetujuan Penggunaan Kawasan Hutan dari Kementerian Kehutanan untuk kegiatan non-kehutanan di kawasan hutan." },
+    { term: "PostGIS Viewport BBox & Simplifikasi", desc: "Peta nasional memuat poligon sesuai area layar aktif (ST_Intersects + ST_MakeEnvelope) dengan penyederhanaan ST_SimplifyPreserveTopology pada zoom < 11 dan geometri presisi penuh pada zoom ≥ 11." },
     { term: "6 Status Hukum Terpisah", desc: "Status izin, status kegiatan, status pencabutan, catatan pengawasan, status penindakan (wajib referensi dokumen resmi), dan observasi satelit dipisahkan agar tidak terjadi kesimpulan hukum keliru." },
-    { term: "EPSG:4326 (WGS84)", desc: "Sistem referensi koordinat geografis standar dalam Lintang (Latitude) dan Bujur (Longitude)." },
+    { term: "EPSG:4326 (WGS84)", desc: "Sistem referensi koordinat geografis standar dalam Lintang (Latitude) dan Bujur (Longitude) mencakup seluruh wilayah NKRI (94.5°E–141.6°E, 11.5°S–6.5°N)." },
     { term: "Grade A–E", desc: "A Resmi BIG/ESDM, B Dokumen Resmi Didigitasi, C Titik Fasilitas, D Observasi/Rilis Penindakan, E Ilustrasi Terkarantina." }
   ];
 
@@ -101,7 +78,19 @@
   function normalizeRegency(kab) {
     const raw = String(kab || "").trim().toLowerCase().replace(/^kabupaten\s+/, "kab. ");
     const hit = REGENCIES.find((r) => r.name.toLowerCase() === raw || r.name.toLowerCase().replace(/^kab\.\s+/, "") === raw.replace(/^kab\.\s+/, ""));
-    return hit || REGENCIES.find((r) => r.name === "Kab. Morowali");
+    return (
+      hit ||
+      REGENCIES.find((r) => r.name === "Kab. Morowali") || {
+        bpsCode: "72.06",
+        region: "Sulawesi",
+        provinceCode: "72",
+        province: "Sulawesi Tengah",
+        name: "Kab. Morowali",
+        kind: "Kabupaten",
+        lat: -2.705,
+        lng: 121.96
+      }
+    );
   }
 
   function buildSixLegalStatuses(c) {
@@ -162,6 +151,8 @@
       companyName: c.nama,
       subtitle: c.subJudul || "",
       shortName: c.singkatan || c.nama.slice(0, 4).toUpperCase(),
+      region: reg.region || "Sulawesi",
+      provinceCode: reg.provinceCode || "72",
       province: reg.province,
       regency: reg.name,
       bpsCode: reg.bpsCode,
@@ -172,11 +163,9 @@
       permitNumber: firstIup.nomorSk || "Verifikasi nomor SK di MODI ESDM",
       wiupCode: firstIup.kodeWiup || "Cek MODI ESDM",
       officialAreaHa: Number.isFinite(Number(c.totalLuasHa)) ? Number(c.totalLuasHa) : null,
-      // 6 Status Hukum Terpisah
       ...legal,
       statusIzin: legal.status_izin === "berlaku_terkurasi" ? "berlaku" : legal.status_izin === "dicabut" ? "dicabut" : "dalam_proses",
       statusKegiatan: legal.status_kegiatan,
-      // 9 Metadata Sumber & Kualitas Wajib
       source_id: "curated_public_archive",
       source_url: "https://minerbaone.esdm.go.id/publik/badan-usaha/",
       source_updated_at: "2025-11-01",
@@ -204,15 +193,13 @@
     .map((l) => {
       const isMorut = String(l.lokasi || "").toLowerCase().includes("morowali utara");
       const isKonawe = String(l.lokasi || "").toLowerCase().includes("konawe");
-      const reg = isKonawe
-        ? REGENCIES.find((r) => r.name === "Kab. Konawe")
-        : isMorut
-          ? REGENCIES.find((r) => r.name === "Kab. Morowali Utara")
-          : REGENCIES.find((r) => r.name === "Kab. Morowali");
+      const reg = normalizeRegency(isKonawe ? "Kab. Konawe" : isMorut ? "Kab. Morowali Utara" : "Kab. Morowali");
       return {
         id: l.id,
         name: l.nama,
         facilityType: l.kategori || "Kawasan Hilirisasi & Smelter",
+        region: reg.region || "Sulawesi",
+        provinceCode: reg.provinceCode || "72",
         province: reg.province,
         regency: reg.name,
         bpsCode: reg.bpsCode,
@@ -249,6 +236,8 @@
       observations.push({
         id: z.id,
         title: z.nama,
+        region: reg.region || "Sulawesi",
+        provinceCode: reg.provinceCode || "72",
         province: reg.province,
         regency: reg.name,
         bpsCode: reg.bpsCode,
@@ -285,6 +274,8 @@
         categoryLabel: z.kategoriLabel || "Catatan Penindakan",
         badgeText: z.badgeText || "CATATAN PENINDAKAN",
         caseKind: z.jenisKasus,
+        region: reg.region || "Sulawesi",
+        provinceCode: reg.provinceCode || "72",
         province: reg.province,
         regency: reg.name,
         bpsCode: reg.bpsCode,
@@ -295,7 +286,6 @@
         areaDetail: z.rincianLuas || "",
         agency: z.instansiPenindak || "Instansi Penegak Hukum",
         parties: z.pihakTerkait || "Tidak dirinci",
-        // 6 Status Hukum Terpisah
         status_izin: "perlu_verifikasi_modi",
         status_kegiatan: "tidak_diketahui",
         status_pencabutan: "lihat_dokumen_resmi",
@@ -310,7 +300,6 @@
         lat: z.center[0],
         lng: z.center[1],
         polygon: polyRing,
-        // 9 Metadata Sumber & Kualitas Wajib + Referensi Dokumen Resmi
         source_id: "official_enforcement_release",
         source_url: z.sumberUrl || "https://www.kejaksaan.go.id",
         source_updated_at: "2025-11-04",
@@ -330,6 +319,6 @@
     }
   }
 
-  window.PORTAL_REF = { PROVINCES, REGENCIES, COMMODITY_GROUPS, QUALITY_GRADES, GLOSSARY };
+  window.PORTAL_REF = { REGIONS, PROVINCES, REGENCIES, COMMODITY_GROUPS, QUALITY_GRADES, GLOSSARY };
   window.PORTAL_CURATED = { permits, facilities, enforcements, observations };
 })();

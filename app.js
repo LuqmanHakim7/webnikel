@@ -11,23 +11,26 @@
 (function () {
   "use strict";
 
-  const REF = window.PORTAL_REF || { PROVINCES: [], REGENCIES: [], COMMODITY_GROUPS: [], QUALITY_GRADES: {}, GLOSSARY: [] };
+  const REF = window.PORTAL_REF || { REGIONS: [], PROVINCES: [], REGENCIES: [], COMMODITY_GROUPS: [], QUALITY_GRADES: {}, GLOSSARY: [] };
   const CURATED = window.PORTAL_CURATED || { permits: [], facilities: [], enforcements: [], observations: [] };
 
   const GROUP_MAP = Object.fromEntries(REF.COMMODITY_GROUPS.map((g) => [g.code, g]));
+  const REGION_MAP = Object.fromEntries((REF.REGIONS || []).map((r) => [r.id, r]));
+  const PROVINCE_MAP = Object.fromEntries((REF.PROVINCES || []).map((p) => [p.name, p]));
   const REGENCY_MAP = Object.fromEntries(REF.REGENCIES.map((r) => [r.name, r]));
   const DEFAULT_VIEW = { center: [-2.8351187, 122.1078075], zoom: 15 };
-  const REGION_VIEW = { center: [-2.65, 121.85], zoom: 7 };
+  const INDONESIA_VIEW = { center: [-2.2, 118.0], zoom: 5 };
 
   const STATE = {
     activeView: "dashboard",
     adminGeoJSON: null,
     esdmData: null,
+    wiupSummary: null,
     wiupData: null,
+    tableWiupRecords: null,
     statusData: null,
     syncData: null,
     newsData: null,
-    stacData: null,
     authState: { authenticated: false, role: "publik", actorId: "publik" },
     serverObservations: [],
     obsStorageNotice: "",
@@ -35,13 +38,18 @@
     permTab: "official",
     dirPage: 1,
     permPage: 1,
+    anaPage: 1,
     pageSize: 20,
     map: null,
     _pendingView: null,
     activeBasemap: "hybrid",
     inspectMode: false,
+    obsPickMode: false,
     communityLandGeoJSON: null,
     detailRegistry: new Map(),
+    _vpAbort: null,
+    _tableAbort: null,
+    _lastScopeKey: "",
     timeline: {
       year: 2026,
       sensor: "wayback",
@@ -51,10 +59,7 @@
       ratio: 0.5,
       playing: false,
       playTimer: null
-    },
-    satMap: null,
-    satLeftLayer: null,
-    satRightLayer: null
+    }
   };
 
   const $ = (id) => document.getElementById(id);
@@ -191,25 +196,25 @@
   }
 
   // ===========================================================================
-  // NAVIGASI & PENCARIAN GLOBAL
+  // NAVIGASI & PENCARIAN GLOBAL (8 TAB)
   // ===========================================================================
-  function switchView(viewId) {
-    STATE.activeView = viewId;
-    document.querySelectorAll(".view-section").forEach((s) => s.classList.remove("active"));
-    $(`view-${viewId}`)?.classList.add("active");
-    document.querySelectorAll(".nav-tab").forEach((t) => t.classList.toggle("active", t.dataset.view === viewId));
+  const VALID_VIEWS = new Set(["dashboard", "map", "directory", "permits", "analytics", "quality", "news", "admin"]);
 
-    if (viewId === "map") {
+  function switchView(viewId) {
+    const safeView = VALID_VIEWS.has(viewId) ? viewId : "dashboard";
+    STATE.activeView = safeView;
+    document.querySelectorAll(".view-section").forEach((s) => s.classList.remove("active"));
+    $(`view-${safeView}`)?.classList.add("active");
+    document.querySelectorAll(".nav-tab").forEach((t) => t.classList.toggle("active", t.dataset.view === safeView));
+
+    if (safeView === "map") {
       ensureMainMap();
       setTimeout(() => STATE.map && STATE.map.invalidateSize(), 80);
-    } else if (viewId === "satellite") {
-      ensureSatelliteMap();
-      setTimeout(() => STATE.satMap && STATE.satMap.invalidateSize(), 80);
-      if (!STATE.stacData) fetchStacCatalog();
-      fetchServerObservations();
-    } else if (viewId === "news" && !STATE.newsData) {
+    } else if (safeView === "directory" || safeView === "permits") {
+      if (!STATE.tableWiupRecords) fetchNationalTableWiup();
+    } else if (safeView === "news" && !STATE.newsData) {
       fetchLiveNews();
-    } else if (viewId === "admin") {
+    } else if (safeView === "admin") {
       fetchAuthAndSync();
     }
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -229,14 +234,16 @@
       const hits = [];
 
       for (const r of REF.REGENCIES) {
-        if (r.name.toLowerCase().includes(q) || r.province.toLowerCase().includes(q)) {
-          hits.push({ type: "regency", title: r.name, sub: `${r.province} • BPS ${r.bpsCode}`, badge: "Wilayah", data: r });
+        if (r.name.toLowerCase().includes(q) || r.province.toLowerCase().includes(q) || (r.region || "").toLowerCase().includes(q)) {
+          hits.push({ type: "regency", title: r.name, sub: `${r.province} (${r.region || "NKRI"}) • BPS ${r.bpsCode}`, badge: "Wilayah", data: r });
+          if (hits.length >= 6) break;
         }
       }
-      for (const w of STATE.wiupData?.records || []) {
-        if (`${w.companyName} ${w.permitNumber} ${w.wiupCode || ""} ${w.commodity} ${w.rawCommodity || ""} ${w.regency}`.toLowerCase().includes(q)) {
-          hits.push({ type: "wiup", title: w.companyName, sub: `WIUP Resmi • ${w.commodity} • ${w.regency}`, badge: "WIUP Grade A", data: w });
-          if (hits.length >= 10) break;
+      const wiupPool = STATE.tableWiupRecords?.length ? STATE.tableWiupRecords : STATE.wiupData?.records || [];
+      for (const w of wiupPool) {
+        if (`${w.companyName} ${w.permitNumber} ${w.wiupCode || ""} ${w.commodity} ${w.rawCommodity || ""} ${w.regency} ${w.province}`.toLowerCase().includes(q)) {
+          hits.push({ type: "wiup", title: w.companyName, sub: `WIUP Resmi • ${w.commodity} • ${w.regency}, ${w.province}`, badge: "WIUP Grade A", data: w });
+          if (hits.length >= 11) break;
         }
       }
       for (const s of STATE.esdmData?.minerbaSites || []) {
@@ -292,23 +299,85 @@
     });
   }
 
-  function populateReferenceSelects() {
-    const regSelectIds = ["f-regency", "dir-regency", "perm-regency", "sat-loc-select", "stac-regency", "obs-regency"];
-    for (const id of regSelectIds) {
-      const sel = $(id);
-      if (!sel) continue;
-      const includeAll = ["f-regency", "dir-regency", "perm-regency", "stac-regency"].includes(id);
-      const opts = includeAll ? ['<option value="all">Semua 30 Kabupaten / Kota</option>'] : [];
-      for (const prov of REF.PROVINCES) {
-        opts.push(`<optgroup label="${esc(prov.name)} (${prov.regencyCount} Kab/Kota)">`);
-        for (const r of REF.REGENCIES.filter((x) => x.province === prov.name)) {
-          const selected = id === "sat-loc-select" && r.name === "Kab. Morowali" ? " selected" : "";
-          opts.push(`<option value="${esc(r.name)}"${selected}>${esc(r.name)} (${esc(r.bpsCode)})</option>`);
-        }
-        opts.push("</optgroup>");
-      }
-      sel.innerHTML = opts.join("");
+  function populateRegionSelect(selId, includeAll = true) {
+    const sel = $(selId);
+    if (!sel) return;
+    const opts = includeAll ? ['<option value="all">Seluruh Indonesia (7 Pulau)</option>'] : [];
+    for (const reg of REF.REGIONS) {
+      const cnt = REF.PROVINCES.filter((p) => p.region === reg.id).length;
+      opts.push(`<option value="${esc(reg.id)}">${esc(reg.name)} (${cnt} Provinsi)</option>`);
     }
+    sel.innerHTML = opts.join("");
+  }
+
+  function updateCascadingProvinces(regSelId, provSelId, kabSelId, includeAll = true) {
+    const region = $(regSelId)?.value || "all";
+    const provSel = $(provSelId);
+    if (provSel) {
+      const prev = provSel.value;
+      const provs = region === "all" ? REF.PROVINCES : REF.PROVINCES.filter((p) => p.region === region);
+      provSel.innerHTML =
+        (includeAll ? `<option value="all">Semua (${provs.length} Provinsi)</option>` : "") +
+        provs.map((p) => `<option value="${esc(p.name)}">${esc(p.name)} (${p.regencyCount} Kab/Kota)</option>`).join("");
+      if (provs.some((p) => p.name === prev)) provSel.value = prev;
+    }
+    if (kabSelId) updateCascadingRegencies(regSelId, provSelId, kabSelId, includeAll);
+  }
+
+  function updateCascadingRegencies(regSelId, provSelId, kabSelId, includeAll = true) {
+    const region = regSelId ? $(regSelId)?.value || "all" : "all";
+    const prov = $(provSelId)?.value || "all";
+    const regSel = $(kabSelId);
+    if (!regSel) return;
+    const prev = regSel.value;
+    let list = REF.REGENCIES;
+    if (prov !== "all") list = list.filter((r) => r.province === prov);
+    else if (region !== "all") list = list.filter((r) => r.region === region);
+
+    const head = includeAll ? `<option value="all">Semua (${list.length} Kab/Kota)</option>` : "";
+    if (prov === "all" && list.length > 40) {
+      // Group by province for easy browsing across 514 Kab/Kota
+      const byProv = new Map();
+      for (const r of list) {
+        if (!byProv.has(r.province)) byProv.set(r.province, []);
+        byProv.get(r.province).push(r);
+      }
+      const chunks = [head];
+      for (const [pName, items] of byProv.entries()) {
+        chunks.push(`<optgroup label="${esc(pName)} (${items.length})">`);
+        for (const r of items) chunks.push(`<option value="${esc(r.name)}">${esc(r.name)} (${esc(r.bpsCode)})</option>`);
+        chunks.push("</optgroup>");
+      }
+      regSel.innerHTML = chunks.join("");
+    } else {
+      regSel.innerHTML =
+        head + list.map((r) => `<option value="${esc(r.name)}">${esc(r.name)} (${esc(r.bpsCode)})</option>`).join("");
+    }
+    if (list.some((r) => r.name === prev)) regSel.value = prev;
+  }
+
+  function populateReferenceSelects() {
+    populateRegionSelect("f-region", true);
+    updateCascadingProvinces("f-region", "f-province", "f-regency", true);
+
+    populateRegionSelect("dir-region", true);
+    updateCascadingProvinces("dir-region", "dir-province", "dir-regency", true);
+
+    populateRegionSelect("perm-region", true);
+    updateCascadingProvinces("perm-region", "perm-province", "perm-regency", true);
+
+    populateRegionSelect("ana-region-filter", true);
+    updateCascadingProvinces("ana-region-filter", "ana-prov-filter", null, true);
+
+    // Observation drawer cascading select (default Sulawesi -> Sulawesi Tengah -> Kab. Morowali)
+    populateRegionSelect("obs-region", false);
+    if ($("obs-region")) $("obs-region").value = "Sulawesi";
+    updateCascadingProvinces("obs-region", "obs-province", "obs-regency", false);
+    if ($("obs-province")) {
+      $("obs-province").value = "Sulawesi Tengah";
+      updateCascadingRegencies("obs-region", "obs-province", "obs-regency", false);
+    }
+    if ($("obs-regency")) $("obs-regency").value = "Kab. Morowali";
 
     for (const id of ["f-group", "dir-group"]) {
       const sel = $(id);
@@ -325,23 +394,6 @@
         (g) => `<div class="glossary-item"><strong>${esc(g.term)}</strong><span>${esc(g.desc)}</span></div>`
       ).join("");
     }
-
-    const today = new Date().toISOString().slice(0, 10);
-    const start = new Date(Date.now() - 60 * 86400 * 1000).toISOString().slice(0, 10);
-    if ($("stac-start")) $("stac-start").value = start;
-    if ($("stac-end")) $("stac-end").value = today;
-  }
-
-  function updateCascadingRegencies(provSelId, regSelId) {
-    const prov = $(provSelId)?.value || "all";
-    const regSel = $(regSelId);
-    if (!regSel) return;
-    const prev = regSel.value;
-    const list = prov === "all" ? REF.REGENCIES : REF.REGENCIES.filter((r) => r.province === prov);
-    regSel.innerHTML =
-      `<option value="all">Semua (${list.length} Kab/Kota)</option>` +
-      list.map((r) => `<option value="${esc(r.name)}">${esc(r.name)} (${esc(r.bpsCode)})</option>`).join("");
-    if (list.some((r) => r.name === prev)) regSel.value = prev;
   }
 
   function updateDynamicFilters() {
@@ -371,26 +423,119 @@
   }
 
   // ===========================================================================
-  // PENGAMBILAN DATA DARI KONEKTOR BACKEND (TANPA MENGUERY PEMERINTAH DARI BROWSER)
+  // PENGAMBILAN DATA DARI KONEKTOR BACKEND (POSTGIS BBOX + SUMMARY HEMAT EGRESS)
   // ===========================================================================
+  async function fetchViewportWiup(bbox, zoom) {
+    if (STATE._vpAbort) STATE._vpAbort.abort();
+    const ac = new AbortController();
+    STATE._vpAbort = ac;
+
+    const params = new URLSearchParams({
+      zoom: String(Math.round(zoom || 15)),
+      limit: String(zoom < 9 ? 450 : 700)
+    });
+    if (bbox) {
+      params.set("bbox", `${bbox.minLng},${bbox.minLat},${bbox.maxLng},${bbox.maxLat}`);
+    }
+    const region = $("f-region")?.value || "all";
+    const province = $("f-province")?.value || "all";
+    const regency = $("f-regency")?.value || "all";
+    const group = $("f-group")?.value || "all";
+    if (region !== "all") params.set("region", region);
+    if (province !== "all") params.set("province", province);
+    if (regency !== "all") params.set("regency", regency);
+    if (group !== "all") params.set("group", group);
+
+    try {
+      const resp = await fetch(`/api/official-wiup?${params.toString()}`, { signal: ac.signal });
+      const data = await resp.json();
+      if (data?.ok) {
+        STATE.wiupData = data;
+        if ($("map-source-stamp")) {
+          const modeTxt = data.simplified
+            ? `PostGIS BBox • ST_SimplifyPreserveTopology (Z${Math.round(zoom)})`
+            : `PostGIS BBox • Geometri Penuh (Z${Math.round(zoom)})`;
+          $("map-source-stamp").textContent = `${modeTxt} • ${fmtNum(data.records?.length || 0)} WIUP di layar (Total NKRI: ${fmtNum(data.summary?.totalPolygons || 0)})`;
+        }
+        updateDynamicFilters();
+        renderMapLayers();
+      }
+    } catch (err) {
+      if (err?.name !== "AbortError") {
+        // pertahankan layer terakhir di layar
+      }
+    }
+  }
+
+  async function fetchRegionalEsdmAndAdmin(region, province) {
+    const scopeKey = province && province !== "all" ? `prov:${province}` : region && region !== "all" ? `reg:${region}` : "default:SultengSultra";
+    if (STATE._lastScopeKey === scopeKey && STATE.esdmData) return;
+    STATE._lastScopeKey = scopeKey;
+    const qs = new URLSearchParams();
+    if (province && province !== "all") qs.set("province", province);
+    else if (region && region !== "all") qs.set("region", region);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+
+    const [esdmRes, adminRes] = await Promise.allSettled([
+      fetch(`/api/official-esdm${suffix}`).then((r) => r.json()),
+      fetch(`/api/admin-boundaries${suffix}`).then((r) => r.json())
+    ]);
+    if (esdmRes.status === "fulfilled" && esdmRes.value?.ok) STATE.esdmData = esdmRes.value;
+    if (adminRes.status === "fulfilled" && Array.isArray(adminRes.value?.features)) STATE.adminGeoJSON = adminRes.value;
+    updateDynamicFilters();
+    renderAdminLayer();
+    renderMapLayers();
+    renderDirectory();
+    renderAnalytics();
+  }
+
+  async function fetchNationalTableWiup() {
+    if (STATE._tableAbort) STATE._tableAbort.abort();
+    const ac = new AbortController();
+    STATE._tableAbort = ac;
+
+    const isPerm = STATE.activeView === "permits";
+    const region = $(isPerm ? "perm-region" : "dir-region")?.value || "all";
+    const province = $(isPerm ? "perm-province" : "dir-province")?.value || "all";
+    const regency = $(isPerm ? "perm-regency" : "dir-regency")?.value || "all";
+
+    const qs = new URLSearchParams({ geometry: "0", limit: "1500" });
+    if (region !== "all") qs.set("region", region);
+    if (province !== "all") qs.set("province", province);
+    if (regency !== "all") qs.set("regency", regency);
+
+    try {
+      const data = await fetch(`/api/official-wiup?${qs.toString()}`, { signal: ac.signal }).then((r) => r.json());
+      if (data?.ok) {
+        STATE.tableWiupRecords = data.records || [];
+        renderDirectory();
+        renderPermitsTable();
+      }
+    } catch {
+      // ignore abort
+    }
+  }
+
   async function loadCoreBackendData(force = false) {
     const dot = $("header-sync-dot");
     const txt = $("header-sync-text");
     if (dot) dot.className = "sync-dot loading";
-    if (txt) txt.textContent = "Memuat data resmi BIG & ESDM...";
+    if (txt) txt.textContent = "Memuat data PostGIS nasional...";
 
-    const q = force ? "?refresh=1" : "";
-    const [wiupRes, esdmRes, statusRes, adminRes, obsRes, authRes, syncRes] = await Promise.allSettled([
-      fetch(`/api/official-wiup${q}`).then((r) => r.json()),
-      fetch(`/api/official-esdm${q}`).then((r) => r.json()),
+    const q = force ? "&refresh=1" : "";
+    const [sumRes, wiupInitRes, esdmRes, statusRes, adminRes, obsRes, authRes, syncRes] = await Promise.allSettled([
+      fetch("/api/official-wiup?summary=1").then((r) => r.json()),
+      fetch(`/api/official-wiup?bbox=121.85,-3.10,122.35,-2.55&zoom=15&limit=500${q}`).then((r) => r.json()),
+      fetch(`/api/official-esdm${force ? "?refresh=1" : ""}`).then((r) => r.json()),
       fetch("/api/live-status").then((r) => r.json()),
-      fetch(`/api/admin-boundaries${q}`).then((r) => r.json()),
+      fetch(`/api/admin-boundaries${force ? "?refresh=1" : ""}`).then((r) => r.json()),
       fetch("/api/observations").then((r) => r.json()),
       fetch("/api/auth-session", { credentials: "same-origin" }).then((r) => r.json()),
       fetch("/api/sync?auto=1", { credentials: "same-origin" }).then((r) => r.json())
     ]);
 
-    if (wiupRes.status === "fulfilled" && wiupRes.value?.ok) STATE.wiupData = wiupRes.value;
+    if (sumRes.status === "fulfilled" && sumRes.value?.ok) STATE.wiupSummary = sumRes.value;
+    if (wiupInitRes.status === "fulfilled" && wiupInitRes.value?.ok) STATE.wiupData = wiupInitRes.value;
     if (esdmRes.status === "fulfilled" && esdmRes.value?.ok) STATE.esdmData = esdmRes.value;
     if (statusRes.status === "fulfilled" && statusRes.value?.ok) STATE.statusData = statusRes.value;
     if (adminRes.status === "fulfilled" && Array.isArray(adminRes.value?.features)) STATE.adminGeoJSON = adminRes.value;
@@ -402,7 +547,7 @@
     if (syncRes.status === "fulfilled" && syncRes.value?.ok) {
       STATE.syncData = syncRes.value;
       if (syncRes.value.autoTriggered) {
-        showToast("Sinkronisasi otomatis 1 jam berhasil memperbarui data PostGIS.");
+        showToast("Sinkronisasi otomatis 1 jam memperbarui chunk wilayah di PostGIS.");
       }
     }
 
@@ -440,15 +585,15 @@
     const dot = $("header-sync-dot");
     const txt = $("header-sync-text");
     if (!dot || !txt) return;
-    const wiupN = STATE.wiupData?.summary?.totalPolygons || 0;
+    const wiupN = STATE.wiupSummary?.summary?.totalPolygons || STATE.wiupData?.summary?.totalPolygons || 0;
     const esdmN = STATE.esdmData?.summary?.totalMinerbaPointsGradeA || 0;
 
     if (wiupN > 0 || esdmN > 0) {
       const fallback = Boolean(STATE.wiupData?.isFallbackSnapshot || STATE.esdmData?.isFallbackSnapshot);
       dot.className = `sync-dot ${fallback ? "warn" : "ok"}`;
       txt.textContent = fallback
-        ? `Snapshot: ${fmtNum(wiupN)} WIUP • ${fmtNum(esdmN)} ESDM`
-        : `Grade A: ${fmtNum(wiupN)} WIUP • ${fmtNum(esdmN)} ESDM`;
+        ? `Snapshot: ${fmtNum(wiupN)} WIUP • 38 Prov`
+        : `PostGIS NKRI: ${fmtNum(wiupN)} WIUP • 38 Prov`;
     } else {
       dot.className = "sync-dot err";
       txt.textContent = "Sumber resmi sedang terkendala";
@@ -456,10 +601,12 @@
   }
 
   // ===========================================================================
-  // VIEW 1: DASHBOARD
+  // VIEW 1: DASHBOARD (NASIONAL 38 PROVINSI / 514 KAB/KOTA)
   // ===========================================================================
   function computeGradeCounts() {
-    const wiupA = (STATE.wiupData?.summary?.totalPolygons || 0) + (STATE.wiupData?.ppkh?.count || 0) + (STATE.wiupData?.wkpEnergy?.count || 0);
+    const totalWiup = STATE.wiupSummary?.summary?.totalPolygons || STATE.wiupData?.summary?.totalPolygons || 0;
+    const totalPpkh = STATE.statusData?.database?.persistedPpkhCount || STATE.wiupData?.ppkh?.count || 0;
+    const wiupA = totalWiup + totalPpkh + (STATE.wiupData?.wkpEnergy?.count || 0);
     const esdmA =
       (STATE.esdmData?.summary?.totalMinerbaPointsGradeA || 0) +
       (STATE.esdmData?.summary?.totalEnergyGeothermalPointsGradeA || 0) +
@@ -477,44 +624,46 @@
 
   function renderDashboard() {
     const esdm = STATE.esdmData;
-    const wiup = STATE.wiupData;
+    const sum = STATE.wiupSummary || STATE.wiupData;
     const st = STATE.statusData;
     const grades = computeGradeCounts();
+    const totalWiup = sum?.summary?.totalPolygons || 0;
+    const syncedProvs = (sum?.regionSyncStatus || st?.regionSyncStatus || []).filter((r) => r.status === "success").length;
+    const provsWithWiup = Object.keys(sum?.byProvince || {}).length;
+    const regsWithWiup = Object.keys(sum?.byRegency || {}).length;
 
     const bannerSummary = $("dash-sync-summary");
     const staleBadge = $("dash-staleness-badge");
     if (bannerSummary && staleBadge) {
       const dbLabel = st?.database?.connected
-        ? `${st.database.provider || "PostgreSQL"} (${st.database.postgisAvailable ? "PostGIS Aktif" : "PostGIS Belum Aktif"})`
-        : "Database belum dikonfigurasi (mode cache server + Cron harian)";
+        ? `${st.database.provider || "Supabase PostgreSQL"} (${st.database.postgisAvailable ? "PostGIS 3.3 Aktif" : "PostGIS Belum Aktif"})`
+        : "Menghubungkan ke Supabase PostgreSQL + PostGIS...";
       bannerSummary.textContent =
-        `Poligon WIUP Publik: ${fmtNum(wiup?.summary?.totalPolygons || 0)} poligon BIG One Map (pembaruan sumber s.d. ${wiup?.source_updated_at || "2022-06-28"}) • ESDM Badan Geologi: ${fmtNum(esdm?.summary?.totalMinerbaPointsGradeA || 0)} titik • Diambil: ${fmtWita(wiup?.fetched_at || esdm?.fetchedAt)} • Database: ${dbLabel}.`;
+        `Nasional NKRI: ${fmtNum(totalWiup)} poligon WIUP resmi BIG One Map (Grade A) tersebar di ${provsWithWiup} provinsi / ${regsWithWiup} kab/kota • Progres sinkronisasi chunked: ${syncedProvs}/38 provinsi • Diambil: ${fmtWita(st?.lastSyncIso || sum?.fetched_at)} • Database: ${dbLabel}.`;
       staleBadge.className = "badge badge-info";
-      staleBadge.textContent = "PEMBARUAN BERKALA";
+      staleBadge.textContent = `${syncedProvs}/38 PROV TERSINKRON`;
     }
 
     $("kpi-esdm-minerba").textContent = esdm?.ok ? fmtNum(esdm.summary.totalMinerbaPointsGradeA) : "Belum tersedia";
     $("kpi-esdm-minerba-sub").textContent = esdm?.ok
-      ? `${esdm.summary.distinctMinerbaCommodities} komoditas resmi • ${esdm.summary.excludedOutsideStudyArea} titik luar wilayah disaring`
+      ? `${esdm.summary.distinctMinerbaCommodities} komoditas resmi (cakupan wilayah aktif) • Grade A`
       : "Menunggu respons Geoportal ESDM";
 
     $("kpi-regencies").textContent = `${REF.REGENCIES.length} Kab/Kota`;
-    $("kpi-regencies-sub").textContent = esdm?.ok
-      ? `${esdm.summary.regenciesWithMinerbaData} kab/kota ada titik ESDM • ${wiup?.summary?.regenciesCovered || "—"} kab/kota ada poligon WIUP BIG`
-      : "13 Sulteng • 17 Sultra";
+    $("kpi-regencies-sub").textContent = `${REF.PROVINCES.length} Provinsi • 7 Pulau/Region (${regsWithWiup} kab/kota tercatat WIUP PostGIS)`;
 
-    $("kpi-permits").textContent = wiup?.ok ? fmtNum(wiup.summary.totalPolygons) : "Belum tersedia";
-    $("kpi-permits-sub").textContent = wiup?.ok
-      ? `${wiup.summary.sultengCount} Sulteng • ${wiup.summary.sultraCount} Sultra (snapshot s.d. ${wiup.source_updated_at})`
-      : "Memuat poligon WIUP publik BIG One Map";
+    $("kpi-permits").textContent = totalWiup > 0 ? fmtNum(totalWiup) : "Belum tersedia";
+    $("kpi-permits-sub").textContent = totalWiup > 0
+      ? `${fmtNum(sum?.summary?.distinctCompanies || 0)} badan usaha di ${provsWithWiup} provinsi (snapshot KSP ${sum?.source_updated_at || "2022-06-28"})`
+      : "Memuat ringkasan WIUP PostGIS nasional";
 
     $("kpi-completeness").textContent = `${grades.completenessPct}%`;
     $("kpi-completeness-sub").textContent = `${fmtNum(grades.verifiedAC)} fitur Grade A–C dari ${fmtNum(grades.total)} total objek`;
 
     const pbN = esdm?.summary?.totalEnergyGeothermalPointsGradeA || 0;
     const mgN = esdm?.summary?.totalEnergyMigasPolygonsGradeA || 0;
-    const wkpN = wiup?.wkpEnergy?.count || 0;
-    $("kpi-energy").textContent = esdm?.ok || wiup?.ok ? fmtNum(pbN + mgN + wkpN) : "—";
+    const wkpN = STATE.wiupData?.wkpEnergy?.count || 0;
+    $("kpi-energy").textContent = esdm?.ok || STATE.wiupData?.ok ? fmtNum(pbN + mgN + wkpN) : "—";
     $("kpi-energy-sub").textContent = `${pbN} titik Panas Bumi • ${wkpN} poligon WKP • ${mgN} poligon WK Migas`;
 
     if (st?.ok) {
@@ -524,16 +673,16 @@
       $("kpi-conn-badge").textContent = `${st.activeCount} Aktif`;
     }
 
-    // Bar komoditas Minerba (Grade A: WIUP + ESDM)
+    // Bar komoditas Minerba (Grade A: WIUP Nasional PostGIS + ESDM)
     const commHost = $("dash-commodity-bars");
     if (commHost) {
       const minerbaGroups = REF.COMMODITY_GROUPS.filter((g) => g.isMinerba);
-      const maxVal = Math.max(1, ...minerbaGroups.map((g) => esdm?.byGroup?.[g.code]?.count || 0));
+      const maxVal = Math.max(1, ...minerbaGroups.map((g) => (sum?.byGroup?.[g.code] || 0) + (esdm?.byGroup?.[g.code]?.count || 0)));
       commHost.innerHTML = minerbaGroups
         .map((g) => {
           const esdmCnt = esdm?.byGroup?.[g.code]?.count || 0;
-          const wiupCnt = wiup?.byGroup?.[g.code] || 0;
-          const pct = Math.round((esdmCnt / maxVal) * 100);
+          const wiupCnt = sum?.byGroup?.[g.code] || 0;
+          const pct = Math.round(((wiupCnt + esdmCnt) / maxVal) * 100);
           const lbl =
             esdmCnt > 0 || wiupCnt > 0
               ? `${fmtNum(wiupCnt)} poligon WIUP • ${fmtNum(esdmCnt)} titik ESDM`
@@ -541,7 +690,7 @@
           return `
             <div class="bar-item" data-filter-group="${esc(g.code)}">
               <div class="bar-row"><span><strong>${esc(g.name)}</strong></span><span class="${esdmCnt + wiupCnt === 0 ? "text-muted" : ""}">${esc(lbl)}</span></div>
-              <div class="bar-track"><div class="bar-fill" style="width:${esdmCnt > 0 ? Math.max(4, pct) : wiupCnt > 0 ? 6 : 0}%;background:${g.color};"></div></div>
+              <div class="bar-track"><div class="bar-fill" style="width:${esdmCnt + wiupCnt > 0 ? Math.max(4, pct) : 0}%;background:${g.color};"></div></div>
             </div>`;
         })
         .join("");
@@ -550,6 +699,7 @@
           switchView("map");
           $("f-group").value = el.dataset.filterGroup;
           updateDynamicFilters();
+          if (STATE.map) fetchViewportWiup(STATE.map.getBounds(), STATE.map.getZoom());
           renderMapLayers();
         });
       });
@@ -574,29 +724,40 @@
       gradeHost.querySelectorAll(".bar-item").forEach((el) => el.addEventListener("click", () => switchView("quality")));
     }
 
-    // Top Regencies
+    // Top Regencies Nasional (PostGIS WIUP + ESDM)
     const regHost = $("dash-top-regencies");
-    if (regHost && esdm?.byRegency) {
-      const list = Object.values(esdm.byRegency)
-        .map((r) => ({ ...r, wiupCount: wiup?.byRegency?.[r.regency] || 0 }))
-        .sort((a, b) => b.wiupCount + b.minerbaCount - (a.wiupCount + a.minerbaCount))
+    if (regHost) {
+      const byRegWiup = sum?.byRegency || {};
+      const byRegEsdm = esdm?.byRegency || {};
+      const list = REF.REGENCIES
+        .map((r) => ({
+          region: r.region,
+          province: r.province,
+          regency: r.name,
+          wiupCount: byRegWiup[r.name] || 0,
+          minerbaCount: byRegEsdm[r.name]?.minerbaCount || 0
+        }))
+        .filter((x) => x.wiupCount > 0 || x.minerbaCount > 0)
+        .sort((a, b) => b.wiupCount - a.wiupCount || b.minerbaCount - a.minerbaCount)
         .slice(0, 8);
-      const maxR = Math.max(1, list[0]?.wiupCount + list[0]?.minerbaCount || 1);
-      regHost.innerHTML = list
-        .map((r) => {
-          const pct = Math.round(((r.wiupCount + r.minerbaCount) / maxR) * 100);
-          return `
-            <div class="bar-item" data-reg-prov="${esc(r.province)}" data-reg-name="${esc(r.regency)}">
-              <div class="bar-row">
-                <span><strong>${esc(r.regency)}</strong> <small class="text-muted">(${esc(r.province)})</small></span>
-                <strong>${fmtNum(r.wiupCount)} WIUP • ${fmtNum(r.minerbaCount)} ESDM</strong>
-              </div>
-              <div class="bar-track"><div class="bar-fill" style="width:${Math.max(4, pct)}%;background:var(--primary);"></div></div>
-            </div>`;
-        })
-        .join("");
+      const maxR = Math.max(1, list[0] ? list[0].wiupCount + list[0].minerbaCount : 1);
+      regHost.innerHTML = list.length
+        ? list
+            .map((r) => {
+              const pct = Math.round(((r.wiupCount + r.minerbaCount) / maxR) * 100);
+              return `
+                <div class="bar-item" data-reg-region="${esc(r.region)}" data-reg-prov="${esc(r.province)}" data-reg-name="${esc(r.regency)}">
+                  <div class="bar-row">
+                    <span><strong>${esc(r.regency)}</strong> <small class="text-muted">(${esc(r.province)})</small></span>
+                    <strong>${fmtNum(r.wiupCount)} WIUP • ${fmtNum(r.minerbaCount)} ESDM</strong>
+                  </div>
+                  <div class="bar-track"><div class="bar-fill" style="width:${Math.max(4, pct)}%;background:var(--primary);"></div></div>
+                </div>`;
+            })
+            .join("")
+        : '<div class="empty-state-sm">Memuat agregasi wilayah nasional dari PostGIS...</div>';
       regHost.querySelectorAll(".bar-item").forEach((el) => {
-        el.addEventListener("click", () => focusRegencyOnMap(el.dataset.regProv, el.dataset.regName));
+        el.addEventListener("click", () => focusRegencyOnMap(el.dataset.regProv, el.dataset.regName, el.dataset.regRegion));
       });
     }
 
@@ -795,7 +956,7 @@
     if (STATE.map) return Promise.resolve(STATE.map);
 
     const callbacks = {
-      isInspectMode: () => STATE.inspectMode,
+      isInspectMode: () => STATE.inspectMode || STATE.obsPickMode,
       onMouseMove: (lat, lng) => {
         if ($("map-cursor-coords")) {
           const z = STATE.map ? Math.round(STATE.map.getZoom()) : DEFAULT_VIEW.zoom;
@@ -803,7 +964,33 @@
         }
       },
       onMapClick: (lat, lng) => {
+        if (STATE.obsPickMode) {
+          STATE.obsPickMode = false;
+          if ($("obs-pick-map-btn")) $("obs-pick-map-btn").setAttribute("aria-pressed", "false");
+          if ($("obs-lat")) $("obs-lat").value = lat.toFixed(6);
+          if ($("obs-lng")) $("obs-lng").value = lng.toFixed(6);
+          STATE.map?.setInspectPin(lat, lng);
+          // Auto-pilih kab/kota terdekat dari 514 Kab/Kota
+          let bestReg = null, bestD = Infinity;
+          for (const r of REF.REGENCIES) {
+            const d = (r.lat - lat) ** 2 + (r.lng - lng) ** 2;
+            if (d < bestD) { bestD = d; bestReg = r; }
+          }
+          if (bestReg && $("obs-region")) {
+            $("obs-region").value = bestReg.region;
+            updateCascadingProvinces("obs-region", "obs-province", "obs-regency", false);
+            $("obs-province").value = bestReg.province;
+            updateCascadingRegencies("obs-region", "obs-province", "obs-regency", false);
+            $("obs-regency").value = bestReg.name;
+          }
+          $("map-obs-drawer")?.classList.remove("hidden");
+          showToast(`Koordinat observasi diisi: ${lat.toFixed(5)}, ${lng.toFixed(5)} (${bestReg?.name || ""})`);
+          return;
+        }
         if (STATE.inspectMode) inspectCoordinate(lat, lng);
+      },
+      onViewportChange: ({ bbox, zoom }) => {
+        fetchViewportWiup(bbox, zoom);
       },
       onImageryChange: (info) => {
         if ($("time-source-badge") && info?.badge) {
@@ -821,7 +1008,12 @@
       STATE._pendingView = null;
       STATE.map.setView(pv.lat, pv.lng, pv.zoom);
     }
-    setTimeout(() => STATE.map && STATE.map.invalidateSize(), 100);
+    setTimeout(() => {
+      if (STATE.map) {
+        STATE.map.invalidateSize();
+        fetchViewportWiup(STATE.map.getBounds(), STATE.map.getZoom());
+      }
+    }, 140);
     requestAnimationFrame(() => {
       renderAdminLayer();
       renderMapLayers();
@@ -832,16 +1024,18 @@
   function updateMapEngineStatus() {
     if (!STATE.map) return;
     if ($("map-source-stamp")) {
-      $("map-source-stamp").textContent = "Leaflet Hybrid (Esri Imagery + Label Jalan/Desa) • WIUP Resmi BIG & ESDM (Grade A)";
+      $("map-source-stamp").textContent = "PostGIS BBox • Leaflet Hybrid (Esri Imagery + Label Jalan/Desa) • 38 Provinsi";
     }
   }
 
   function renderAdminLayer() {
     if (!STATE.map) return;
     const visible = Boolean($("lyr-admin")?.checked);
+    const selRegion = $("f-region")?.value || "all";
     const selProv = $("f-province")?.value || "all";
     const selReg = $("f-regency")?.value || "all";
     const feats = (STATE.adminGeoJSON?.features || []).filter((feat) => {
+      if (selRegion !== "all" && feat.properties.region && feat.properties.region !== selRegion) return false;
       if (selProv !== "all" && feat.properties.province !== selProv) return false;
       if (selReg !== "all" && feat.properties.regency !== selReg) return false;
       return true;
@@ -852,6 +1046,7 @@
   function getMapFilters() {
     return {
       search: ($("f-map-search")?.value || "").trim().toLowerCase(),
+      region: $("f-region")?.value || "all",
       province: $("f-province")?.value || "all",
       regency: $("f-regency")?.value || "all",
       group: $("f-group")?.value || "all",
@@ -907,6 +1102,7 @@
 
     if (showWiup && (f.grade === "all" || f.grade === "A") && f.permitType !== "POTENSI_ESDM") {
       for (const w of STATE.wiupData?.records || []) {
+        if (f.region !== "all" && w.region && w.region !== f.region) continue;
         if (f.province !== "all" && w.province !== f.province) continue;
         if (f.regency !== "all" && w.regency !== f.regency) continue;
         if (f.group !== "all" && w.groupCode !== f.group) continue;
@@ -1290,7 +1486,7 @@
     openDetailPanel({
       title: `Memeriksa Koordinat (${lat.toFixed(5)}, ${lng.toFixed(5)})`,
       badges: ['<span class="badge badge-info">Memverifikasi Geometri Resmi Grade A...</span>'],
-      html: '<div class="empty-state-sm">Menjalankan uji point-in-polygon pada server terhadap 413 poligon WIUP resmi BIG One Map &amp; PPKH...</div>'
+      html: '<div class="empty-state-sm">Menjalankan uji point-in-polygon PostGIS (ST_Contains + GIST) terhadap seluruh poligon WIUP resmi nasional &amp; PPKH...</div>'
     });
 
     const onlyGradeE = hasOnlyGradeEAtPoint(lat, lng) ? "1" : "0";
@@ -1560,30 +1756,42 @@
   }
 
   function openDetailPanel(spec) {
+    $("map-obs-drawer")?.classList.add("hidden");
     $("detail-badges").innerHTML = (spec.badges || []).join(" ");
     $("detail-title").textContent = spec.title || "Detail Objek";
     $("detail-body").innerHTML = spec.html || "";
     $("map-detail-panel").classList.remove("hidden");
   }
 
-  function focusRegencyOnMap(province, regencyName) {
+  function openObsDrawer() {
+    $("map-detail-panel")?.classList.add("hidden");
+    $("map-obs-drawer")?.classList.remove("hidden");
+    fetchServerObservations();
+  }
+
+  function focusRegencyOnMap(province, regencyName, regionName) {
     switchView("map");
-    $("f-province").value = province || "all";
-    updateCascadingRegencies("f-province", "f-regency");
-    $("f-regency").value = regencyName || "all";
+    const reg = REGENCY_MAP[regencyName];
+    const effRegion = regionName || reg?.region || PROVINCE_MAP[province]?.region || "all";
+    if ($("f-region")) $("f-region").value = effRegion;
+    updateCascadingProvinces("f-region", "f-province", "f-regency", true);
+    if ($("f-province")) $("f-province").value = province || "all";
+    updateCascadingRegencies("f-region", "f-province", "f-regency", true);
+    if ($("f-regency")) $("f-regency").value = regencyName || "all";
+    fetchRegionalEsdmAndAdmin(effRegion, province || "all");
     renderAdminLayer();
     renderMapLayers();
-    const reg = REGENCY_MAP[regencyName];
     if (reg) setTimeout(() => mapSetView(reg.lat, reg.lng, 11), 160);
   }
 
   window.__copyCoord = (text) => navigator.clipboard?.writeText(text).then(() => showToast(`Koordinat disalin: ${text}`));
 
   // ===========================================================================
-  // VIEW 3: DIREKTORI
+  // VIEW 3: DIREKTORI (NASIONAL 38 PROVINSI / 514 KAB/KOTA)
   // ===========================================================================
   function getFilteredDirectoryRows() {
     const q = ($("dir-search")?.value || "").trim().toLowerCase();
+    const region = $("dir-region")?.value || "all";
     const prov = $("dir-province")?.value || "all";
     const reg = $("dir-regency")?.value || "all";
     const grp = $("dir-group")?.value || "all";
@@ -1593,6 +1801,7 @@
     if (STATE.dirTab === "esdm") {
       rows = (STATE.esdmData?.minerbaSites || []).map((s) => ({
         name: s.name,
+        region: s.region || REGENCY_MAP[s.regency]?.region || "Sulawesi",
         province: s.province,
         regency: s.regency,
         groupCode: s.groupCode,
@@ -1605,8 +1814,10 @@
         raw: s
       }));
     } else if (STATE.dirTab === "companies") {
-      rows = (STATE.wiupData?.records || []).map((w) => ({
+      const pool = STATE.tableWiupRecords?.length ? STATE.tableWiupRecords : STATE.wiupData?.records || [];
+      rows = pool.map((w) => ({
         name: w.companyName,
+        region: w.region || REGENCY_MAP[w.regency]?.region || "Indonesia",
         province: w.province,
         regency: w.regency,
         groupCode: w.groupCode,
@@ -1621,6 +1832,7 @@
     } else {
       rows = CURATED.facilities.map((fac) => ({
         name: fac.name,
+        region: fac.region || "Sulawesi",
         province: fac.province,
         regency: fac.regency,
         groupCode: "mineral_logam",
@@ -1635,10 +1847,11 @@
     }
 
     rows = rows.filter((r) => {
+      if (region !== "all" && r.region !== region) return false;
       if (prov !== "all" && r.province !== prov) return false;
       if (reg !== "all" && r.regency !== reg) return false;
       if (grp !== "all" && STATE.dirTab !== "facilities" && r.groupCode !== grp) return false;
-      if (q && !`${r.name} ${r.regency} ${r.commodity} ${r.stage} ${r.source}`.toLowerCase().includes(q)) return false;
+      if (q && !`${r.name} ${r.regency} ${r.province} ${r.commodity} ${r.stage} ${r.source}`.toLowerCase().includes(q)) return false;
       return true;
     });
 
@@ -1719,13 +1932,16 @@
   // ===========================================================================
   function getFilteredPermits() {
     const q = ($("perm-search")?.value || "").trim().toLowerCase();
+    const region = $("perm-region")?.value || "all";
     const prov = $("perm-province")?.value || "all";
     const reg = $("perm-regency")?.value || "all";
     const st = $("perm-status")?.value || "all";
     const act = $("perm-activity")?.value || "all";
 
-    const source = STATE.permTab === "official" ? STATE.wiupData?.records || [] : CURATED.permits;
+    const officialPool = STATE.tableWiupRecords?.length ? STATE.tableWiupRecords : STATE.wiupData?.records || [];
+    const source = STATE.permTab === "official" ? officialPool : CURATED.permits;
     return source.filter((p) => {
+      if (region !== "all" && (p.region || REGENCY_MAP[p.regency]?.region) !== region) return false;
       if (prov !== "all" && p.province !== prov) return false;
       if (reg !== "all" && p.regency !== reg) return false;
       if (act !== "all" && p.status_kegiatan !== act) return false;
@@ -1733,7 +1949,7 @@
       if (st === "terlampaui" && !p.status_izin.includes("terlampaui")) return false;
       if (st === "dicabut" && p.status_izin !== "dicabut") return false;
       if (st === "catatan" && !p.status_izin.includes("penindakan")) return false;
-      if (q && !`${p.companyName} ${p.permitNumber} ${p.wiupCode || ""} ${p.commodity} ${p.rawCommodity || ""} ${p.regency}`.toLowerCase().includes(q)) return false;
+      if (q && !`${p.companyName} ${p.permitNumber} ${p.wiupCode || ""} ${p.commodity} ${p.rawCommodity || ""} ${p.regency} ${p.province}`.toLowerCase().includes(q)) return false;
       return true;
     });
   }
@@ -1823,96 +2039,8 @@
   }
 
   // ===========================================================================
-  // VIEW 5: CITRA SATELIT & OBSERVASI SERVER (/api/observations)
+  // OBSERVASI SERVER (/api/observations — DRAWER PETA TAMBANG)
   // ===========================================================================
-  const SAT_TILE_URLS = {
-    s2_2016: { label: "Sentinel-2 2016", url: "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2016_3857/default/g/{z}/{y}/{x}.jpg", maxZoom: 15 },
-    s2_2018: { label: "Sentinel-2 2018", url: "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2018_3857/default/g/{z}/{y}/{x}.jpg", maxZoom: 15 },
-    s2_2020: { label: "Sentinel-2 2020", url: "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg", maxZoom: 15 },
-    s2_2022: { label: "Sentinel-2 2022", url: "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2022_3857/default/g/{z}/{y}/{x}.jpg", maxZoom: 15 },
-    s2_2025: { label: "Sentinel-2 2025", url: "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2025_3857/default/g/{z}/{y}/{x}.jpg", maxZoom: 15 },
-    esri: { label: "Esri World Imagery", url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", maxZoom: 18 },
-    gibs: { label: "NASA GIBS MODIS", url: "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/default/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg", maxZoom: 9 }
-  };
-
-  function ensureSatelliteMap() {
-    if (STATE.satMap) return;
-    STATE.satMap = L.map("sat-map", { center: [-2.8255, 122.1595], zoom: 11 });
-    L.control.scale({ imperial: false }).addTo(STATE.satMap);
-    STATE.satMap.on("move zoom resize", applySwipeClip);
-    STATE.satMap.on("click", (e) => {
-      if ($("obs-lat")) $("obs-lat").value = e.latlng.lat.toFixed(6);
-      if ($("obs-lng")) $("obs-lng").value = e.latlng.lng.toFixed(6);
-      showToast(`Koordinat observasi dipilih: ${e.latlng.lat.toFixed(5)}, ${e.latlng.lng.toFixed(5)}`);
-    });
-    updateSatelliteLayers();
-    renderObservationList();
-  }
-
-  function updateSatelliteLayers() {
-    if (!STATE.satMap) return;
-    const lSpec = SAT_TILE_URLS[$("sat-before-select")?.value || "s2_2020"];
-    const rSpec = SAT_TILE_URLS[$("sat-after-select")?.value || "s2_2025"];
-    if (STATE.satLeftLayer) STATE.satMap.removeLayer(STATE.satLeftLayer);
-    if (STATE.satRightLayer) STATE.satMap.removeLayer(STATE.satRightLayer);
-    STATE.satLeftLayer = L.tileLayer(lSpec.url, { maxZoom: lSpec.maxZoom }).addTo(STATE.satMap);
-    STATE.satRightLayer = L.tileLayer(rSpec.url, { maxZoom: rSpec.maxZoom }).addTo(STATE.satMap);
-    $("sat-label-left").textContent = `Sebelum: ${lSpec.label}`;
-    $("sat-label-right").textContent = `Sesudah: ${rSpec.label}`;
-    setTimeout(applySwipeClip, 60);
-  }
-
-  function applySwipeClip() {
-    if (!STATE.satMap || !STATE.satRightLayer) return;
-    const pct = Number($("sat-swipe-range")?.value || 50);
-    $("sat-swipe-pct").textContent = `${pct}%`;
-    const container = STATE.satRightLayer.getContainer();
-    if (!container) return;
-    const size = STATE.satMap.getSize();
-    const nw = STATE.satMap.containerPointToLayerPoint([0, 0]);
-    const se = STATE.satMap.containerPointToLayerPoint(size);
-    container.style.clip = `rect(${nw.y}px, ${se.x}px, ${se.y}px, ${nw.x + (se.x - nw.x) * (pct / 100)}px)`;
-  }
-
-  async function fetchStacCatalog() {
-    const tbody = $("stac-tbody");
-    const note = $("stac-status-note");
-    if (!tbody) return;
-    tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted">Menghubungi Copernicus STAC API...</td></tr>';
-    const params = new URLSearchParams({
-      regency: $("stac-regency")?.value || "all",
-      start: $("stac-start")?.value || "",
-      end: $("stac-end")?.value || "",
-      maxCloud: $("stac-cloud")?.value || "75",
-      limit: "12"
-    });
-    try {
-      const data = await fetch(`/api/satellite-catalog?${params.toString()}`).then((r) => r.json());
-      STATE.stacData = data;
-      if (!data.ok) {
-        note.textContent = data.error || "Katalog Copernicus tidak merespons.";
-        tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted">Katalog sementara tidak terjangkau.</td></tr>';
-        return;
-      }
-      note.textContent = `Citra terbaru tersedia: ${data.latestAvailableDate || "—"} • Diperiksa: ${fmtWita(data.fetchedAt)} • ${data.sentinelHubProcessApi?.note || ""}`;
-      tbody.innerHTML = data.scenes?.length
-        ? data.scenes
-            .map(
-              (sc) => `
-          <tr>
-            <td class="mono">${esc(sc.acquiredDate)}<br/><small class="text-muted">${esc((sc.acquiredAt || "").slice(11, 19))} UTC</small></td>
-            <td>${esc(sc.sensor)}<br/><small class="text-muted">${sc.resolutionM} m/piksel</small></td>
-            <td><span class="badge ${sc.cloudCoverPct <= 25 ? "badge-ok" : sc.cloudCoverPct <= 50 ? "badge-warn" : "badge-err"}">${sc.cloudCoverPct !== null ? `${sc.cloudCoverPct}%` : "—"}</span></td>
-            <td><a class="btn btn-outline btn-xs" href="${esc(sc.copernicusBrowserUrl)}" target="_blank" rel="noopener">Copernicus ↗</a></td>
-          </tr>`
-            )
-            .join("")
-        : '<tr><td colspan="4" class="text-center text-muted">Tidak ditemukan akuisisi pada filter ini.</td></tr>';
-    } catch {
-      note.textContent = "Gagal mengambil katalog Copernicus STAC.";
-    }
-  }
-
   function renderObservationList() {
     const host = $("obs-list");
     if (!host) return;
@@ -1927,7 +2055,7 @@
       <div class="mini-row">
         <div>
           <strong>${esc(o.title)}</strong>
-          <small>${esc(o.regency)} • <span class="mono">${Number(o.lat).toFixed(4)}, ${Number(o.lng).toFixed(4)}</span> • Keyakinan: ${esc(o.confidenceLevel)}</small>
+          <small>${esc(o.regency)}, ${esc(o.province || "")} • <span class="mono">${Number(o.lat).toFixed(4)}, ${Number(o.lng).toFixed(4)}</span> • Keyakinan: ${esc(o.confidenceLevel)}</small>
         </div>
         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
           <span class="grade-pill grade-D">${esc(o.observation_status || o.observationStatus)}</span>
@@ -1957,44 +2085,86 @@
   }
 
   // ===========================================================================
-  // VIEW 6: ANALITIK WILAYAH (30 KAB/KOTA + ENERGI TERPISAH)
+  // VIEW 5: ANALITIK WILAYAH NASIONAL (38 PROVINSI / 514 KAB/KOTA + PAGINASI)
   // ===========================================================================
-  function renderAnalytics() {
+  function getFilteredAnalyticsRegencies() {
+    const regFilter = $("ana-region-filter")?.value || "all";
     const provFilter = $("ana-prov-filter")?.value || "all";
+    const q = ($("ana-search")?.value || "").trim().toLowerCase();
+    const byRegWiup = (STATE.wiupSummary || STATE.wiupData)?.byRegency || {};
+    const byRegEsdm = STATE.esdmData?.byRegency || {};
+
+    return REF.REGENCIES
+      .filter((r) => {
+        if (regFilter !== "all" && r.region !== regFilter) return false;
+        if (provFilter !== "all" && r.province !== provFilter) return false;
+        if (q && !`${r.name} ${r.province} ${r.region} ${r.bpsCode}`.toLowerCase().includes(q)) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        const wa = byRegWiup[a.name] || 0;
+        const wb = byRegWiup[b.name] || 0;
+        if (wb !== wa) return wb - wa;
+        const ea = byRegEsdm[a.name]?.minerbaCount || 0;
+        const eb = byRegEsdm[b.name]?.minerbaCount || 0;
+        if (eb !== ea) return eb - ea;
+        return a.bpsCode.localeCompare(b.bpsCode);
+      });
+  }
+
+  function renderAnalytics() {
     const esdm = STATE.esdmData;
-    const wiup = STATE.wiupData;
-    const regs = REF.REGENCIES.filter((r) => provFilter === "all" || r.province === provFilter);
+    const wiup = STATE.wiupSummary || STATE.wiupData;
+    const regs = getFilteredAnalyticsRegencies();
+    const anaPageSize = 25;
+    const totalPages = Math.max(1, Math.ceil(regs.length / anaPageSize));
+    if (STATE.anaPage > totalPages) STATE.anaPage = 1;
+    const start = (STATE.anaPage - 1) * anaPageSize;
+    const slice = regs.slice(start, start + anaPageSize);
+
     const enfCountByReg = {};
     for (const e of CURATED.enforcements) enfCountByReg[e.regency] = (enfCountByReg[e.regency] || 0) + 1;
 
-    $("ana-regency-tbody").innerHTML = regs
-      .map((r) => {
-        const rs = esdm?.byRegency?.[r.name];
-        const mCnt = rs?.minerbaCount || 0;
-        const wCnt = wiup?.byRegency?.[r.name] || 0;
-        const eCnt = enfCountByReg[r.name] || 0;
-        const comms = rs ? Object.entries(rs.commodities || {}).sort((a, b) => b[1] - a[1]).slice(0, 5) : [];
-        const commHtml = !esdm?.ok
-          ? '<span class="text-muted">Memuat...</span>'
-          : comms.length
-            ? comms.map(([c, n]) => `<span class="comm-tag">${esc(c)} (${n})</span>`).join(" ")
-            : '<span class="badge badge-neutral">Belum ditemukan data resmi</span>';
+    if ($("ana-count-label")) {
+      $("ana-count-label").textContent = `Menampilkan ${slice.length} dari ${fmtNum(regs.length)} Kabupaten/Kota (Total Nasional: 514 • Halaman ${STATE.anaPage}/${totalPages})`;
+    }
 
-        return `
-          <tr>
-            <td class="mono">${esc(r.bpsCode)}</td>
-            <td><strong>${esc(r.name)}</strong></td>
-            <td>${esc(r.province)}</td>
-            <td>${mCnt > 0 ? `<strong>${fmtNum(mCnt)}</strong>` : '<span class="text-muted">Belum ditemukan</span>'}</td>
-            <td>${wCnt > 0 ? `<strong>${fmtNum(wCnt)}</strong> <small class="text-muted">(Grade A)</small>` : '<span class="text-muted">Belum ditemukan</span>'}</td>
-            <td>${eCnt > 0 ? `<span class="badge badge-warn">${eCnt} rilis</span>` : '<span class="text-muted">—</span>'}</td>
-            <td>${commHtml}</td>
-            <td><button class="btn btn-outline btn-xs" type="button" data-ana-zoom="${esc(r.name)}" data-ana-prov="${esc(r.province)}">Peta</button></td>
-          </tr>`;
-      })
-      .join("");
+    $("ana-regency-tbody").innerHTML = slice.length
+      ? slice
+          .map((r) => {
+            const rs = esdm?.byRegency?.[r.name];
+            const mCnt = rs?.minerbaCount || 0;
+            const wCnt = wiup?.byRegency?.[r.name] || 0;
+            const eCnt = enfCountByReg[r.name] || 0;
+            const comms = rs ? Object.entries(rs.commodities || {}).sort((a, b) => b[1] - a[1]).slice(0, 4) : [];
+            const commHtml = comms.length
+              ? comms.map(([c, n]) => `<span class="comm-tag">${esc(c)} (${n})</span>`).join(" ")
+              : wCnt > 0
+                ? '<span class="badge badge-ok">WIUP PostGIS Terdata</span>'
+                : '<span class="badge badge-neutral">Belum ditemukan data resmi</span>';
+
+            return `
+              <tr>
+                <td class="mono">${esc(r.bpsCode)}</td>
+                <td><strong>${esc(r.name)}</strong></td>
+                <td>${esc(r.province)}<br/><small class="text-muted">${esc(r.region || "Indonesia")}</small></td>
+                <td>${wCnt > 0 ? `<strong>${fmtNum(wCnt)}</strong> <small class="text-muted">(Grade A)</small>` : '<span class="text-muted">Belum ditemukan</span>'}</td>
+                <td>${mCnt > 0 ? `<strong>${fmtNum(mCnt)}</strong>` : '<span class="text-muted">—</span>'}</td>
+                <td>${eCnt > 0 ? `<span class="badge badge-warn">${eCnt} rilis</span>` : '<span class="text-muted">—</span>'}</td>
+                <td>${commHtml}</td>
+                <td><button class="btn btn-outline btn-xs" type="button" data-ana-zoom="${esc(r.name)}" data-ana-prov="${esc(r.province)}" data-ana-region="${esc(r.region || "all")}">Peta</button></td>
+              </tr>`;
+          })
+          .join("")
+      : '<tr><td colspan="8" class="text-center text-muted">Tidak ditemukan kabupaten/kota yang cocok dengan pencarian.</td></tr>';
+
     $("ana-regency-tbody").querySelectorAll("[data-ana-zoom]").forEach((btn) => {
-      btn.addEventListener("click", () => focusRegencyOnMap(btn.dataset.anaProv, btn.dataset.anaZoom));
+      btn.addEventListener("click", () => focusRegencyOnMap(btn.dataset.anaProv, btn.dataset.anaZoom, btn.dataset.anaRegion));
+    });
+
+    renderPagination("ana-pagination", STATE.anaPage, totalPages, (pg) => {
+      STATE.anaPage = pg;
+      renderAnalytics();
     });
 
     const commCards = $("ana-commodity-cards");
@@ -2045,17 +2215,17 @@
   }
 
   // ===========================================================================
-  // VIEW 7: MONITORING SUMBER & KUALITAS DATA GIS
+  // VIEW 6: MONITORING SUMBER & KUALITAS DATA GIS
   // ===========================================================================
   function renderQualityView() {
     const grades = computeGradeCounts();
     const esdm = STATE.esdmData;
-    const wiup = STATE.wiupData;
+    const wiup = STATE.wiupSummary || STATE.wiupData;
     const st = STATE.statusData;
 
     $("qual-kpi-grid").innerHTML = `
-      <article class="kpi-card"><div class="kpi-top"><span class="kpi-label">Poligon WIUP Resmi (BIG KSP)</span><span class="grade-pill grade-A">Grade A</span></div><div class="kpi-value">${fmtNum(wiup?.summary?.totalPolygons || 0)}</div><div class="kpi-meta">Publik tanpa login • pembaruan sumber ${esc(wiup?.source_updated_at || "2022-06-28")}</div></article>
-      <article class="kpi-card"><div class="kpi-top"><span class="kpi-label">Titik Potensi ESDM (Grade A)</span><span class="grade-pill grade-A">Grade A</span></div><div class="kpi-value">${fmtNum(esdm?.summary?.totalMinerbaPointsGradeA || 0)}</div><div class="kpi-meta">Tervalidasi batas resmi 30 Kab/Kota KSP</div></article>
+      <article class="kpi-card"><div class="kpi-top"><span class="kpi-label">Poligon WIUP Nasional (PostGIS)</span><span class="grade-pill grade-A">Grade A</span></div><div class="kpi-value">${fmtNum(wiup?.summary?.totalPolygons || 0)}</div><div class="kpi-meta">BIG One Map Layer 4 • ${st?.syncedProvinceCount ?? 0}/38 provinsi tersinkron</div></article>
+      <article class="kpi-card"><div class="kpi-top"><span class="kpi-label">Cakupan Wilayah PostGIS</span><span class="grade-pill grade-A">38 Prov / 514 Kab</span></div><div class="kpi-value">${fmtNum(REF.REGENCIES.length)}</div><div class="kpi-meta">GIST spatial index + B-tree index kode_provinsi &amp; region</div></article>
       <article class="kpi-card"><div class="kpi-top"><span class="kpi-label">Fasilitas (C) &amp; Observasi/Penindakan (D)</span><span class="grade-pill grade-C">C &amp; D</span></div><div class="kpi-value">${fmtNum(grades.C + grades.D)}</div><div class="kpi-meta">${grades.C} titik fasilitas • ${grades.D} rilis penindakan &amp; observasi</div></article>
       <article class="kpi-card"><div class="kpi-top"><span class="kpi-label">Sketsa Ilustrasi Terkarantina</span><span class="grade-pill grade-E">Grade E</span></div><div class="kpi-value">${fmtNum(grades.E)}</div><div class="kpi-meta">OFF default &amp; ditolak pada Cek Koordinat resmi</div></article>
     `;
@@ -2143,7 +2313,7 @@
     const prov = $("news-province")?.value || "all";
     const cat = $("news-category")?.value || "all";
     const items = (STATE.newsData.items || []).filter((it) => {
-      if (prov !== "all" && it.provinsi !== prov && it.provinsi !== "Sulteng & Sultra") return false;
+      if (prov !== "all" && it.provinsi !== prov && it.provinsi !== "Nasional (Indonesia)") return false;
       if (cat !== "all" && it.kategori !== cat) return false;
       if (q && !`${it.title} ${it.source} ${it.komoditas}`.toLowerCase().includes(q)) return false;
       return true;
@@ -2195,12 +2365,11 @@
     if ($("adm-sync-progress")) {
       $("adm-sync-progress").style.width = `${elapsedPct.toFixed(1)}%`;
     }
-    if ($("header-sync-text") && STATE.wiupData?.ok) {
-      const wiupN = STATE.wiupData.summary?.totalPolygons || 0;
-      const esdmN = STATE.esdmData?.summary?.totalMinerbaPointsGradeA || 0;
+    if ($("header-sync-text") && (STATE.wiupSummary?.ok || STATE.wiupData?.ok)) {
+      const wiupN = STATE.wiupSummary?.summary?.totalPolygons || STATE.wiupData?.summary?.totalPolygons || 0;
       $("header-sync-text").textContent = AUTO_SYNC_RUNNING
-        ? "Auto-Sync 1 Jam berjalan..."
-        : `Grade A: ${fmtNum(wiupN)} WIUP • ${fmtNum(esdmN)} ESDM • Auto ${fmtCountdown(remSec)}`;
+        ? "Auto-Sync Chunk berjalan..."
+        : `PostGIS NKRI: ${fmtNum(wiupN)} WIUP • 38 Prov • Auto ${fmtCountdown(remSec)}`;
     }
 
     // Trigger otomatis tanpa klik manual begitu countdown 1 jam mencapai 00:00 (dengan backoff 30 dtk)
@@ -2285,11 +2454,11 @@
       const metricsHtml = db.connected
         ? `<div class="db-metrics-grid">
             <div class="db-metric-chip"><small>PostGIS</small><strong class="mono">${esc((db.postgisVersion || "3.3").split(" ")[0])}</strong></div>
-            <div class="db-metric-chip"><small>Kab/Kota Seed</small><strong>${fmtNum(db.regencyCount || 30)}</strong></div>
+            <div class="db-metric-chip"><small>Provinsi</small><strong>${fmtNum(db.provinceCount || 38)}</strong></div>
+            <div class="db-metric-chip"><small>Kab/Kota</small><strong>${fmtNum(db.regencyCount || 514)}</strong></div>
             <div class="db-metric-chip"><small>WIUP PostGIS</small><strong>${fmtNum(db.persistedWiupCount || 0)}</strong></div>
             <div class="db-metric-chip"><small>PPKH PostGIS</small><strong>${fmtNum(db.persistedPpkhCount || 0)}</strong></div>
             <div class="db-metric-chip"><small>Observasi</small><strong>${fmtNum(db.persistedObservationCount || 0)}</strong></div>
-            <div class="db-metric-chip"><small>Log Sinkron</small><strong>${fmtNum(db.persistedImportRunCount || 0)}</strong></div>
           </div>`
         : "";
 
@@ -2308,6 +2477,43 @@
       if ($("adm-last-sync-text")) $("adm-last-sync-text").textContent = sync.lastSyncIso ? fmtWita(sync.lastSyncIso) : "Menjalankan sinkronisasi perdana...";
       if ($("adm-next-sync-text")) $("adm-next-sync-text").textContent = sync.nextSyncIso ? fmtWita(sync.nextSyncIso) : "—";
       updateCountdownTick();
+
+      if ($("adm-chunk-select") && Array.isArray(sync.chunks) && $("adm-chunk-select").options.length <= 1) {
+        $("adm-chunk-select").innerHTML =
+          '<option value="">Otomatis (Chunk Berikutnya)</option>' +
+          sync.chunks.map((c) => `<option value="${esc(c.key)}">${esc(c.label)}</option>`).join("");
+      }
+
+      // Render tabel progres 38 provinsi (sync_region_status)
+      const regRows = sync.regionSyncStatus || STATE.wiupSummary?.regionSyncStatus || [];
+      if ($("adm-region-sync-summary") && regRows.length) {
+        const byReg = {};
+        for (const r of regRows) {
+          if (!byReg[r.region]) byReg[r.region] = { total: 0, ok: 0, wiup: 0 };
+          byReg[r.region].total++;
+          if (r.status === "success") byReg[r.region].ok++;
+          byReg[r.region].wiup += Number(r.wiup_count || 0);
+        }
+        $("adm-region-sync-summary").innerHTML = Object.entries(byReg)
+          .map(([regName, stObj]) => `<span class="badge ${stObj.ok === stObj.total ? "badge-ok" : stObj.ok > 0 ? "badge-info" : "badge-neutral"}">${esc(regName)}: ${stObj.ok}/${stObj.total} Prov (${fmtNum(stObj.wiup)} WIUP)</span>`)
+          .join("");
+      }
+      if ($("adm-region-sync-tbody")) {
+        $("adm-region-sync-tbody").innerHTML = regRows.length
+          ? regRows
+              .map(
+                (r) => `
+              <tr>
+                <td><strong>${esc(r.region)}</strong></td>
+                <td><span class="mono">${esc(r.kode_provinsi)}</span> — ${esc(r.nama_provinsi)}</td>
+                <td><span class="badge ${r.status === "success" ? "badge-ok" : r.status === "failed" ? "badge-err" : "badge-neutral"}">${esc(r.status)}</span></td>
+                <td class="mono">${fmtNum(r.wiup_count || 0)}</td>
+                <td class="mono">${r.last_synced_at ? esc(fmtWita(r.last_synced_at)) : "Menunggu giliran chunk"}</td>
+              </tr>`
+              )
+              .join("")
+          : '<tr><td colspan="5" class="text-center text-muted">Menunggu data status sinkronisasi 38 provinsi...</td></tr>';
+      }
 
       const runs = sync.recentRuns || [];
       $("adm-runs-tbody").innerHTML = runs.length
@@ -2438,19 +2644,19 @@
   }
 
   function exportAnalyticsCsv() {
-    const provFilter = $("ana-prov-filter")?.value || "all";
-    const regs = REF.REGENCIES.filter((r) => provFilter === "all" || r.province === provFilter);
+    const regs = getFilteredAnalyticsRegencies();
+    const byRegWiup = (STATE.wiupSummary || STATE.wiupData)?.byRegency || {};
     const now = new Date().toISOString();
     const lines = [
-      `# Analitik 30 Kab/Kota Sulteng-Sultra; exported_at=${now}; crs=EPSG:4326; source=BIG One Map & Geoportal ESDM (Grade A)`,
-      ["kode_bps", "kabupaten_kota", "provinsi", "poligon_wiup_big_grade_a", "titik_esdm_grade_a", "komoditas_terverifikasi"].join(",")
+      `# Analitik Wilayah Indonesia (38 Provinsi / 514 Kab/Kota); exported_at=${now}; crs=EPSG:4326; source=BIG One Map PostGIS & Geoportal ESDM (Grade A)`,
+      ["kode_bps", "pulau_region", "provinsi", "kabupaten_kota", "poligon_wiup_postgis_grade_a", "titik_esdm_grade_a", "komoditas_terverifikasi"].join(",")
     ];
     for (const r of regs) {
       const rs = STATE.esdmData?.byRegency?.[r.name];
-      const wCnt = STATE.wiupData?.byRegency?.[r.name] || 0;
-      lines.push([r.bpsCode, r.name, r.province, wCnt, rs?.minerbaCount || 0, rs ? Object.keys(rs.commodities || {}).join("; ") || "Belum ditemukan" : "Belum ditemukan"].map(csvCell).join(","));
+      const wCnt = byRegWiup[r.name] || 0;
+      lines.push([r.bpsCode, r.region || "Indonesia", r.province, r.name, wCnt, rs?.minerbaCount || 0, rs ? Object.keys(rs.commodities || {}).join("; ") || "Belum ditemukan" : wCnt > 0 ? "WIUP Terdata" : "Belum ditemukan"].map(csvCell).join(","));
     }
-    triggerDownload(`analitik-30-kabkota-${now.slice(0, 10)}.csv`, "\uFEFF" + lines.join("\n"), "text/csv;charset=utf-8");
+    triggerDownload(`analitik-indonesia-kabkota-${now.slice(0, 10)}.csv`, "\uFEFF" + lines.join("\n"), "text/csv;charset=utf-8");
   }
 
   // ===========================================================================
@@ -2469,14 +2675,41 @@
     $("btn-refresh-db")?.addEventListener("click", fetchAuthAndSync);
     $("btn-refresh-news")?.addEventListener("click", fetchLiveNews);
 
-    $("f-province")?.addEventListener("change", () => { updateCascadingRegencies("f-province", "f-regency"); renderAdminLayer(); renderMapLayers(); });
+    $("f-region")?.addEventListener("change", () => {
+      const regVal = $("f-region").value;
+      updateCascadingProvinces("f-region", "f-province", "f-regency", true);
+      if (regVal !== "all" && REGION_MAP[regVal]) {
+        const rm = REGION_MAP[regVal];
+        mapSetView(rm.lat, rm.lng, rm.zoom || 6);
+        fetchRegionalEsdmAndAdmin(regVal, "all");
+      } else {
+        mapSetView(INDONESIA_VIEW.center[0], INDONESIA_VIEW.center[1], INDONESIA_VIEW.zoom);
+      }
+      renderAdminLayer();
+      renderMapLayers();
+    });
+    $("f-province")?.addEventListener("change", () => {
+      const provVal = $("f-province").value;
+      updateCascadingRegencies("f-region", "f-province", "f-regency", true);
+      if (provVal !== "all" && PROVINCE_MAP[provVal]) {
+        const pm = PROVINCE_MAP[provVal];
+        mapSetView(pm.lat, pm.lng, 8);
+        fetchRegionalEsdmAndAdmin($("f-region")?.value || pm.region, provVal);
+      }
+      renderAdminLayer();
+      renderMapLayers();
+    });
     $("f-regency")?.addEventListener("change", () => {
       renderAdminLayer();
       renderMapLayers();
       const reg = REGENCY_MAP[$("f-regency").value];
       if (reg) mapSetView(reg.lat, reg.lng, 11);
     });
-    $("f-group")?.addEventListener("change", () => { updateDynamicFilters(); renderMapLayers(); });
+    $("f-group")?.addEventListener("change", () => {
+      updateDynamicFilters();
+      if (STATE.map) fetchViewportWiup(STATE.map.getBounds(), STATE.map.getZoom());
+      renderMapLayers();
+    });
     ["f-map-search", "f-commodity", "f-company", "f-permit-type", "f-permit-status", "f-activity-status", "f-grade"].forEach((id) => {
       $(id)?.addEventListener("input", renderMapLayers);
       $(id)?.addEventListener("change", renderMapLayers);
@@ -2592,18 +2825,37 @@
 
     $("btn-reset-map-filters")?.addEventListener("click", () => {
       ["f-map-search"].forEach((id) => { if ($(id)) $(id).value = ""; });
-      ["f-province", "f-regency", "f-group", "f-commodity", "f-company", "f-permit-type", "f-permit-status", "f-activity-status", "f-grade"].forEach((id) => { if ($(id)) $(id).value = "all"; });
+      ["f-region", "f-province", "f-regency", "f-group", "f-commodity", "f-company", "f-permit-type", "f-permit-status", "f-activity-status", "f-grade"].forEach((id) => { if ($(id)) $(id).value = "all"; });
       ["flt-audit-sesuai", "flt-audit-mendahului", "flt-audit-tanpa-izin", "flt-audit-belum-bukaan"].forEach((id) => { if ($(id)) $(id).checked = true; });
-      updateCascadingRegencies("f-province", "f-regency");
+      updateCascadingProvinces("f-region", "f-province", "f-regency", true);
       updateDynamicFilters();
       renderAdminLayer();
       renderMapLayers();
-      mapSetView(DEFAULT_VIEW.center[0], DEFAULT_VIEW.center[1], DEFAULT_VIEW.zoom);
+      mapSetView(INDONESIA_VIEW.center[0], INDONESIA_VIEW.center[1], INDONESIA_VIEW.zoom);
     });
 
     $("btn-zoom-focus")?.addEventListener("click", () => mapSetView(DEFAULT_VIEW.center[0], DEFAULT_VIEW.center[1], DEFAULT_VIEW.zoom));
-    $("btn-zoom-all")?.addEventListener("click", () => mapSetView(REGION_VIEW.center[0], REGION_VIEW.center[1], REGION_VIEW.zoom));
+    $("btn-zoom-all")?.addEventListener("click", () => mapSetView(INDONESIA_VIEW.center[0], INDONESIA_VIEW.center[1], INDONESIA_VIEW.zoom));
     $("btn-close-detail")?.addEventListener("click", () => $("map-detail-panel").classList.add("hidden"));
+    $("btn-open-obs-drawer")?.addEventListener("click", openObsDrawer);
+    $("btn-close-obs-drawer")?.addEventListener("click", () => {
+      STATE.obsPickMode = false;
+      if ($("obs-pick-map-btn")) $("obs-pick-map-btn").setAttribute("aria-pressed", "false");
+      $("map-obs-drawer")?.classList.add("hidden");
+    });
+    $("btn-admin-open-obs")?.addEventListener("click", () => {
+      switchView("map");
+      setTimeout(openObsDrawer, 140);
+    });
+    $("obs-pick-map-btn")?.addEventListener("click", () => {
+      STATE.obsPickMode = !STATE.obsPickMode;
+      if (STATE.obsPickMode) STATE.inspectMode = false;
+      $("obs-pick-map-btn").setAttribute("aria-pressed", String(STATE.obsPickMode));
+      if ($("btn-inspect-coord")) $("btn-inspect-coord").setAttribute("aria-pressed", "false");
+      showToast(STATE.obsPickMode ? "Klik titik pada peta untuk mengisi koordinat observasi Grade D." : "Mode pilih titik observasi dimatikan.");
+    });
+    $("obs-region")?.addEventListener("change", () => updateCascadingProvinces("obs-region", "obs-province", "obs-regency", false));
+    $("obs-province")?.addEventListener("change", () => updateCascadingRegencies("obs-region", "obs-province", "obs-regency", false));
     $("btn-open-sidebar")?.addEventListener("click", () => $("map-sidebar").classList.add("open"));
     $("btn-toggle-sidebar")?.addEventListener("click", () => $("map-sidebar").classList.remove("open"));
     $("btn-inspect-coord")?.addEventListener("click", () => {
@@ -2636,10 +2888,21 @@
         renderDirectory();
       });
     });
-    $("dir-province")?.addEventListener("change", () => { updateCascadingRegencies("dir-province", "dir-regency"); STATE.dirPage = 1; renderDirectory(); });
+    $("dir-region")?.addEventListener("change", () => {
+      updateCascadingProvinces("dir-region", "dir-province", "dir-regency", true);
+      STATE.dirPage = 1;
+      fetchNationalTableWiup();
+      renderDirectory();
+    });
+    $("dir-province")?.addEventListener("change", () => {
+      updateCascadingRegencies("dir-region", "dir-province", "dir-regency", true);
+      STATE.dirPage = 1;
+      fetchNationalTableWiup();
+      renderDirectory();
+    });
     ["dir-search", "dir-regency", "dir-group", "dir-sort"].forEach((id) => {
       $(id)?.addEventListener("input", () => { STATE.dirPage = 1; renderDirectory(); });
-      $(id)?.addEventListener("change", () => { STATE.dirPage = 1; renderDirectory(); });
+      $(id)?.addEventListener("change", () => { STATE.dirPage = 1; if (id === "dir-regency") fetchNationalTableWiup(); renderDirectory(); });
     });
     $("btn-export-dir-csv")?.addEventListener("click", exportDirectoryCsv);
 
@@ -2651,26 +2914,32 @@
         renderPermitsTable();
       });
     });
-    $("perm-province")?.addEventListener("change", () => { updateCascadingRegencies("perm-province", "perm-regency"); STATE.permPage = 1; renderPermitsTable(); });
+    $("perm-region")?.addEventListener("change", () => {
+      updateCascadingProvinces("perm-region", "perm-province", "perm-regency", true);
+      STATE.permPage = 1;
+      fetchNationalTableWiup();
+      renderPermitsTable();
+    });
+    $("perm-province")?.addEventListener("change", () => {
+      updateCascadingRegencies("perm-region", "perm-province", "perm-regency", true);
+      STATE.permPage = 1;
+      fetchNationalTableWiup();
+      renderPermitsTable();
+    });
     ["perm-search", "perm-regency", "perm-status", "perm-activity"].forEach((id) => {
       $(id)?.addEventListener("input", () => { STATE.permPage = 1; renderPermitsTable(); });
-      $(id)?.addEventListener("change", () => { STATE.permPage = 1; renderPermitsTable(); });
+      $(id)?.addEventListener("change", () => { STATE.permPage = 1; if (id === "perm-regency") fetchNationalTableWiup(); renderPermitsTable(); });
     });
     $("btn-export-perm-csv")?.addEventListener("click", exportPermitsCsv);
     $("btn-export-perm-geojson")?.addEventListener("click", exportPermitsGeoJson);
 
-    $("sat-loc-select")?.addEventListener("change", () => {
-      const reg = REGENCY_MAP[$("sat-loc-select").value];
-      if (reg && STATE.satMap) STATE.satMap.setView([reg.lat, reg.lng], 11);
-    });
-    $("sat-before-select")?.addEventListener("change", updateSatelliteLayers);
-    $("sat-after-select")?.addEventListener("change", updateSatelliteLayers);
-    $("sat-swipe-range")?.addEventListener("input", applySwipeClip);
-    $("btn-fetch-stac")?.addEventListener("click", fetchStacCatalog);
-
-    // Kirim observasi ke SERVER (/api/observations), bukan localStorage!
+    // Kirim observasi ke SERVER (/api/observations -> Supabase PostgreSQL + PostGIS)
     $("obs-form")?.addEventListener("submit", async (e) => {
       e.preventDefault();
+      const tl = STATE.timeline;
+      const satSrc = tl.swipe
+        ? `${tl.sensor} Swipe ${tl.leftYear} vs ${tl.rightYear}`
+        : `${tl.sensor} Tahun ${tl.year}`;
       const resp = await fetch("/api/observations", {
         method: "POST",
         credentials: "same-origin",
@@ -2682,18 +2951,31 @@
           lat: Number($("obs-lat").value),
           lng: Number($("obs-lng").value),
           methodNotes: $("obs-notes").value.trim(),
-          satelliteSource: `${$("sat-before-select").value} vs ${$("sat-after-select").value}`
+          satelliteSource: satSrc
         })
       });
       const j = await resp.json();
       if (!j.ok) return showToast(j.error || "Gagal mengirim observasi.");
       $("obs-form").reset();
-      showToast(j.storageNotice || "Observasi dikirim ke server.");
+      showToast(j.storageNotice || "Observasi tersimpan di Supabase PostGIS.");
       await fetchServerObservations();
       if (STATE.map) renderMapLayers();
     });
 
-    $("ana-prov-filter")?.addEventListener("change", renderAnalytics);
+    $("ana-region-filter")?.addEventListener("change", () => {
+      updateCascadingProvinces("ana-region-filter", "ana-prov-filter", null, true);
+      STATE.anaPage = 1;
+      renderAnalytics();
+    });
+    $("ana-prov-filter")?.addEventListener("change", () => { STATE.anaPage = 1; renderAnalytics(); });
+    $("ana-search")?.addEventListener("input", () => { STATE.anaPage = 1; renderAnalytics(); });
+    $("btn-ana-reset")?.addEventListener("click", () => {
+      if ($("ana-search")) $("ana-search").value = "";
+      if ($("ana-region-filter")) $("ana-region-filter").value = "all";
+      updateCascadingProvinces("ana-region-filter", "ana-prov-filter", null, true);
+      STATE.anaPage = 1;
+      renderAnalytics();
+    });
     $("btn-export-ana-csv")?.addEventListener("click", exportAnalyticsCsv);
     $("btn-show-energy-map")?.addEventListener("click", () => { switchView("map"); $("lyr-energy").checked = true; renderMapLayers(); });
     ["news-search", "news-province", "news-category"].forEach((id) => { $(id)?.addEventListener("input", renderNews); $(id)?.addEventListener("change", renderNews); });
@@ -2721,14 +3003,19 @@
 
     $("btn-trigger-sync")?.addEventListener("click", async () => {
       const fb = $("adm-sync-feedback");
-      fb.textContent = "Menjalankan sinkronisasi manual ke BIG One Map & Geoportal ESDM...";
-      const resp = await fetch("/api/sync", { method: "POST", credentials: "same-origin" });
+      const chunkVal = $("adm-chunk-select")?.value || "";
+      const qs = chunkVal ? `?chunk=${encodeURIComponent(chunkVal)}` : "";
+      fb.textContent = chunkVal
+        ? `Menjalankan sinkronisasi chunk "${chunkVal}" ke Supabase PostGIS...`
+        : "Menjalankan sinkronisasi chunk wilayah berikutnya ke Supabase PostGIS...";
+      const resp = await fetch(`/api/sync${qs}`, { method: "POST", credentials: "same-origin" });
       const data = await resp.json();
       if (!data.ok) {
         fb.innerHTML = `<span class="badge badge-warn">HTTP ${resp.status}</span> ${esc(data.error)}`;
         return;
       }
-      fb.innerHTML = `<span class="badge badge-ok">Sinkronisasi Berhasil</span> ${fmtNum(data.run.records_fetched)} fitur diperbarui.`;
+      const chLabel = data.chunk?.label || "Chunk wilayah";
+      fb.innerHTML = `<span class="badge badge-ok">Sinkronisasi Berhasil (${esc(chLabel)})</span> ${fmtNum(data.run?.records_fetched || 0)} fitur diambil, ${fmtNum(data.run?.records_upserted || 0)} disimpan ke PostGIS.`;
       await loadCoreBackendData(false);
     });
 
