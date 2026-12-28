@@ -62,7 +62,7 @@
         <button class="nav-tab" data-view="permits" type="button">4. Perizinan</button>
         <button class="nav-tab" data-view="satellite" type="button">5. Citra Satelit</button>
         <button class="nav-tab" data-view="analytics" type="button">6. Analitik Wilayah</button>
-        <button class="nav-tab" data-view="quality" type="button">7. Kualitas Data GIS</button>
+        <button class="nav-tab" data-view="quality" type="button">7. Monitoring Sumber &amp; Kualitas</button>
         <button class="nav-tab" data-view="news" type="button">8. Berita &amp; Informasi</button>
         <button class="nav-tab" data-view="admin" type="button">9. Administrasi</button>
       </div>
@@ -121,11 +121,11 @@
 
           <article class="kpi-card clickable" data-goto-view="permits" tabindex="0">
             <div class="kpi-top">
-              <span class="kpi-label">Perizinan / Perusahaan Terkurasi</span>
-              <span class="grade-pill grade-E" title="Poligon resmi WIUP belum publik — hanya ilustrasi Grade E">Poligon Grade E</span>
+              <span class="kpi-label">Poligon WIUP Resmi (BIG KSP)</span>
+              <span class="grade-pill grade-A" title="Resmi Terverifikasi — BIG One Map Layer 4">Grade A</span>
             </div>
             <div class="kpi-value" id="kpi-permits">—</div>
-            <div class="kpi-meta" id="kpi-permits-sub">Poligon kadastral WIUP: belum tersedia publik</div>
+            <div class="kpi-meta" id="kpi-permits-sub">Memuat poligon WIUP resmi (EPSG:4326)...</div>
           </article>
 
           <article class="kpi-card clickable" data-goto-view="quality" tabindex="0">
@@ -335,6 +335,24 @@
                 </span>
               </label>
 
+              <label class="layer-toggle layer-official-wiup">
+                <input type="checkbox" id="lyr-wiup-official" checked />
+                <span class="swatch swatch-wiupA"></span>
+                <span class="layer-text">
+                  <strong>Poligon Resmi WIUP (BIG One Map)</strong>
+                  <small>KSP Publik Tanpa Login • Grade A</small>
+                </span>
+              </label>
+
+              <label class="layer-toggle">
+                <input type="checkbox" id="lyr-ppkh-official" checked />
+                <span class="swatch swatch-ppkhA"></span>
+                <span class="layer-text">
+                  <strong>Poligon Resmi PPKH (Kehutanan)</strong>
+                  <small>BIG KSP Layer 10 • Grade A</small>
+                </span>
+              </label>
+
               <label class="layer-toggle">
                 <input type="checkbox" id="lyr-esdm-minerba" checked />
                 <span class="swatch swatch-gradeA"></span>
@@ -422,7 +440,12 @@
           <div class="map-toolbar">
             <button id="btn-open-sidebar" class="btn btn-white btn-sm mobile-only" type="button">Filter &amp; Layer</button>
             <button id="btn-zoom-all" class="btn btn-white btn-sm" type="button" title="Fokus ke seluruh Sulawesi Tengah &amp; Sulawesi Tenggara">Reset Zoom Sulteng–Sultra</button>
-            <button id="btn-inspect-coord" class="btn btn-white btn-sm" type="button" aria-pressed="false" title="Klik peta untuk memeriksa kabupaten &amp; objek terdekat">Cek Koordinat</button>
+            <button id="btn-inspect-coord" class="btn btn-white btn-sm" type="button" aria-pressed="false" title="Klik peta untuk memverifikasi titik terhadap poligon WIUP resmi Grade A">Cek Koordinat (Klik Peta)</button>
+            <form id="coord-manual-form" class="coord-quick-form">
+              <label for="coord-manual-input" class="sr-only">Masukkan koordinat Lat, Lng</label>
+              <input id="coord-manual-input" type="text" class="coord-quick-input mono" placeholder="-2.8255, 122.1595" aria-label="Koordinat Lintang, Bujur" />
+              <button class="btn btn-primary btn-xs" type="submit">Cek</button>
+            </form>
             <span id="map-visible-count" class="map-counter-pill">Memuat objek...</span>
           </div>
 
@@ -522,25 +545,30 @@
       <div class="page-container">
         <div class="page-head">
           <div>
-            <h2 id="perm-heading" class="page-title">Data Perizinan &amp; Pemisahan Status Hukum</h2>
+            <h2 id="perm-heading" class="page-title">Data Perizinan WIUP &amp; Pemisahan 6 Status Hukum</h2>
             <p class="page-desc">
-              Memisahkan secara tegas <strong>Status Izin</strong>, <strong>Status Kegiatan</strong>, <strong>Hasil Observasi</strong>, dan <strong>Status Penegakan Hukum</strong>. Bila batas kadastral WIUP resmi belum tersedia, sistem menyatakannya secara eksplisit.
+              Memisahkan secara ketat <strong>Status Izin</strong>, <strong>Status Kegiatan</strong>, <strong>Status Pencabutan</strong>, <strong>Catatan Pengawasan</strong>, <strong>Status Penindakan</strong> (wajib referensi resmi), dan <strong>Observasi Satelit</strong>. Poligon resmi BIG One Map (Grade A) tidak pernah dicampur dengan sketsa ilustrasi Grade E.
             </p>
           </div>
           <div class="page-head-actions">
             <button id="btn-export-perm-csv" class="btn btn-outline btn-sm" type="button">Ekspor CSV</button>
-            <button id="btn-export-perm-geojson" class="btn btn-outline btn-sm" type="button">Ekspor GeoJSON (Metadata)</button>
+            <button id="btn-export-perm-geojson" class="btn btn-outline btn-sm" type="button">Ekspor GeoJSON (Grade A)</button>
           </div>
         </div>
 
-        <div class="info-banner info-warn">
-          <div class="info-banner-body">
-            <strong>Keterbukaan Batas Poligon WIUP:</strong> Endpoint spasial internal MOMI ESDM &amp; BIG One Map Layer 4 tidak dapat diakses publik tanpa autentikasi resmi. Oleh karena itu, data perizinan di bawah menampilkan status publik terkurasi serta label <em>“Poligon resmi WIUP belum tersedia / belum terverifikasi”</em>. Verifikasi SK &amp; RKAB terbaru langsung di <a href="https://modi.esdm.go.id/" target="_blank" rel="noopener">MODI ESDM</a> dan <a href="https://momi.minerba.esdm.go.id/" target="_blank" rel="noopener">MOMI ESDM</a>.
+        <div class="subtab-bar" role="tablist">
+          <button class="subtab active" data-permtab="official" type="button" role="tab">Poligon WIUP Resmi Publik (BIG One Map — Grade A)</button>
+          <button class="subtab" data-permtab="curated" type="button" role="tab">Arsip Perizinan &amp; Penindakan Terkurasi (Grade D/E)</button>
+        </div>
+
+        <div class="info-banner info-neutral">
+          <div class="info-banner-body" id="perm-source-banner">
+            <strong>Sumber Poligon WIUP Publik Resmi:</strong> Diambil server-side tanpa login dari layanan publik <strong>BIG One Map (Kebijakan Satu Peta — Layer 4, Wali Data: Kementerian ESDM, Grade A)</strong>. Tanggal pembaruan terbaru pada atribut KSP adalah <code>2022-06-28</code>; perubahan SK/RKAB/pencabutan pasca-2022 diverifikasi di <a href="https://minerbaone.esdm.go.id/publik/badan-usaha/" target="_blank" rel="noopener">MODI / MinerbaOne ESDM</a> &amp; <a href="https://momi.minerba.esdm.go.id/" target="_blank" rel="noopener">MOMI ESDM</a>.
           </div>
         </div>
 
         <div class="filter-bar card">
-          <input id="perm-search" type="search" class="form-control" placeholder="Cari nama perusahaan, nomor SK, komoditas, kabupaten..." />
+          <input id="perm-search" type="search" class="form-control" placeholder="Cari nama perusahaan, nomor SK, kode WIUP, komoditas..." />
           <select id="perm-province" class="form-control">
             <option value="all">Semua Provinsi</option>
             <option value="Sulawesi Tengah">Sulawesi Tengah</option>
@@ -551,9 +579,10 @@
           </select>
           <select id="perm-status" class="form-control">
             <option value="all">Semua Status Izin</option>
-            <option value="berlaku">Berlaku (Terkurasi)</option>
+            <option value="tercatat_aktif">Tercatat Aktif / Berlaku</option>
+            <option value="terlampaui">Masa Berlaku Terlampaui (Snapshot)</option>
             <option value="dicabut">Dicabut (BKPM/ESDM)</option>
-            <option value="dalam_proses">Catatan / Penyidikan</option>
+            <option value="catatan">Dengan Catatan Penindakan</option>
           </select>
           <select id="perm-activity" class="form-control">
             <option value="all">Semua Status Kegiatan</option>
@@ -567,18 +596,18 @@
         <div class="card table-card">
           <div class="table-meta-bar">
             <span id="perm-count-label">—</span>
-            <span class="text-muted">Atribusi sumber wajib dipertahankan pada seluruh unduhan</span>
+            <span class="text-muted">Atribusi sumber &amp; metadata CRS wajib dipertahankan pada seluruh unduhan</span>
           </div>
           <div class="table-responsive">
             <table class="data-table">
               <thead>
                 <tr>
-                  <th>Perusahaan &amp; Lokasi</th>
-                  <th>Komoditas &amp; Jenis Izin</th>
-                  <th>Status Izin</th>
-                  <th>Status Kegiatan</th>
-                  <th>Observasi &amp; Penegakan Hukum</th>
-                  <th>Ketersediaan Koordinat / Kualitas</th>
+                  <th>Perusahaan, SK &amp; Lokasi</th>
+                  <th>Komoditas &amp; Luas</th>
+                  <th>1. Status Izin &amp; 2. Kegiatan</th>
+                  <th>3. Pencabutan &amp; 4. Pengawasan</th>
+                  <th>5. Penindakan &amp; 6. Observasi</th>
+                  <th>Sumber &amp; Grade Kualitas</th>
                   <th>Aksi</th>
                 </tr>
               </thead>
@@ -734,8 +763,8 @@
                 <label for="obs-notes" class="form-label">Metode &amp; Catatan Pengamatan</label>
                 <textarea id="obs-notes" rows="2" class="form-control" required placeholder="Citra yang dibandingkan, tanggal, kondisi awan, dan ciri perubahan lahan..."></textarea>
               </div>
-              <button type="submit" class="btn btn-primary btn-sm">Simpan ke Daftar Observasi (Belum Diverifikasi)</button>
-              <p class="form-help">Catatan disimpan sementara pada sesi browser ini (status: <em>belum_diverifikasi</em>, Grade D). Penyimpanan permanen multi-pengguna memerlukan konfigurasi Neon PostgreSQL.</p>
+              <button type="submit" class="btn btn-primary btn-sm">Kirim ke Server Observasi (Belum Diverifikasi)</button>
+              <p id="obs-storage-notice" class="form-help">Penyimpanan lintas perangkat melalui endpoint server <code>/api/observations</code> (Neon PostgreSQL/PostGIS saat DATABASE_URL dikonfigurasi, bukan localStorage browser).</p>
             </form>
 
             <h4 class="mini-heading">Daftar Observasi Tercatat</h4>
@@ -827,21 +856,21 @@
       <div class="page-container">
         <div class="page-head">
           <div>
-            <h2 id="qual-heading" class="page-title">Kualitas Data GIS &amp; Kesehatan Konektor Sumber</h2>
-            <p class="page-desc">Audit otomatis kelengkapan koordinat, validasi batas wilayah, status konektor resmi, dan antrean verifikasi fitur kelas D/E.</p>
+            <h2 id="qual-heading" class="page-title">Monitoring Sumber Data &amp; Kualitas GIS</h2>
+            <p class="page-desc">Pemantauan langsung setiap sumber publik/terbatas (status akses, jenis layanan, jumlah data, tanggal sumber, jadwal sinkronisasi, pesan error) serta audit mutu spasial Grade A–E. Label <strong>LIVE</strong> tidak pernah digunakan pada sumber berkala.</p>
           </div>
           <div class="page-head-actions">
-            <button id="btn-recheck-connectors" class="btn btn-outline btn-sm" type="button">Uji Ulang Konektor</button>
+            <button id="btn-recheck-connectors" class="btn btn-outline btn-sm" type="button">Uji Ulang Sumber</button>
           </div>
         </div>
 
         <div class="kpi-grid" id="qual-kpi-grid"></div>
 
-        <!-- Tabel Kesehatan Konektor -->
+        <!-- Tabel Monitoring Sumber -->
         <div class="card table-card">
           <div class="card-head">
             <div>
-              <h3 class="card-title">Status Koneksi Sumber Data Resmi &amp; Infrastruktur</h3>
+              <h3 class="card-title">Halaman Monitoring Sumber Data Resmi &amp; Infrastruktur</h3>
               <p class="card-sub" id="qual-last-check">Memeriksa endpoint resmi...</p>
             </div>
           </div>
@@ -849,11 +878,14 @@
             <table class="data-table">
               <thead>
                 <tr>
-                  <th>Sumber Data &amp; Instansi</th>
-                  <th>Status Koneksi</th>
-                  <th>Mode Pembaruan</th>
-                  <th>Latensi</th>
-                  <th>Catatan Teknis &amp; Kebutuhan Akses</th>
+                  <th>Nama Sumber &amp; Instansi</th>
+                  <th>Jenis Layanan</th>
+                  <th>Status Akses</th>
+                  <th>Label Pembaruan</th>
+                  <th>Data Diambil</th>
+                  <th>Pembaruan Sumber &amp; Pengambilan Terakhir</th>
+                  <th>Jadwal Sinkronisasi</th>
+                  <th>Pesan Error / Catatan Akses</th>
                 </tr>
               </thead>
               <tbody id="qual-connectors-tbody"></tbody>
@@ -985,8 +1017,8 @@
           <section class="card">
             <div class="card-head">
               <div>
-                <h3 class="card-title">Kontrol Akses Berbasis Peran (RBAC)</h3>
-                <p class="card-sub">Peran aktif: <strong id="adm-role-label">Publik (Hanya Baca)</strong>. Token disimpan hanya pada sesi browser dan diverifikasi di server.</p>
+                <h3 class="card-title">Login Khusus Administrator, Verifikator &amp; Operator</h3>
+                <p class="card-sub">Peran aktif: <strong id="adm-role-label">Publik (Tanpa Login)</strong>. Sesi dikelola melalui cookie <code>HttpOnly</code> bertanda tangan server (bukan localStorage). Pengunjung umum tetap dapat mengakses seluruh data publik tanpa login.</p>
               </div>
             </div>
             <div class="role-matrix">
@@ -1017,7 +1049,7 @@
             <div id="adm-db-status" class="db-status-box">Memeriksa koneksi database...</div>
             <div class="code-hint">
               <strong>File Migrasi Siap Pakai di Repositori:</strong>
-              <code>db/001_schema_postgis.sql</code> (21 tabel, GiST/B-tree, validasi ST_IsValid/ST_Within/ST_Intersects, RLS) &amp; <code>db/002_seed_reference.sql</code> (30 kab/kota, 7 kelompok komoditas, peran, &amp; registri sumber).
+              <code>db/001_schema_postgis.sql</code>, <code>db/002_seed_reference.sql</code>, &amp; <code>db/003_sync_wiup_and_legal_status.sql</code> (poligon WIUP/PPKH Grade A, 6 status hukum terpisah, dan penyimpanan observasi lintas perangkat).
             </div>
           </section>
         </div>

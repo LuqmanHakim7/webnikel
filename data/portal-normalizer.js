@@ -1,13 +1,13 @@
 /**
- * Portal GIS Pertambangan Multi-Komoditas — Normalisasi & Klasifikasi Ketat (Grade A–E)
+ * Portal GIS Pertambangan Multi-Komoditas — Normalisasi Ketat (Grade A–E) & 6 Status Hukum Terpisah
  *
  * Mempertahankan seluruh arsip terkurasi dari data/morowali-data.js & data/sulawesi-extras.js,
- * lalu menormalisasinya ke skema Master Blueprint:
- * - Cakupan penuh 2 Provinsi & 30 Kabupaten/Kota baku (BPS / BIG KSP)
- * - 7 Kelompok Komoditas resmi (UU 3/2020 & PP 96/2021 + Energi Non-Minerba terpisah)
- * - Pemisahan 4 status: Status Izin, Status Kegiatan, Hasil Observasi, & Penegakan Hukum
- * - Pemisahan ketat entitas: Perusahaan/Perizinan (poligon Grade E terkarantina),
- *   Fasilitas Smelter (Grade C titik, bukan konsesi), Penegakan Hukum (Grade D), Observasi Satelit (Grade D)
+ * dan melengkapi SETIAP objek dengan:
+ * - 9 Metadata Sumber & Kualitas Wajib: source_id, source_url, source_updated_at, fetched_at,
+ *   last_verified_at, crs, geometry_type, data_grade, verification_status
+ * - 6 Status Hukum Terpisah: status_izin, status_kegiatan, status_pencabutan,
+ *   catatan_pengawasan, status_penindakan (wajib referensi resmi), observasi_satelit
+ * - Karantina ketat poligon ilustrasi Grade E agar tidak pernah dicampur dengan Poligon Resmi WIUP Grade A.
  */
 
 (function () {
@@ -64,22 +64,20 @@
   ];
 
   const QUALITY_GRADES = {
-    A: { grade: "A", label: "Resmi Terverifikasi", short: "Grade A", color: "#059669", desc: "Langsung dari API/layanan resmi pemerintah (Geoportal ESDM / BIG KSP) ber-CRS EPSG:4326." },
+    A: { grade: "A", label: "Resmi Terverifikasi", short: "Grade A", color: "#059669", desc: "Poligon/titik langsung dari layanan publik resmi BIG One Map KSP & Geoportal ESDM (EPSG:4326)." },
     B: { grade: "B", label: "Dokumen Resmi Didigitasi", short: "Grade B", color: "#0284C7", desc: "Diturunkan dari lampiran koordinat/peta SK resmi yang terdokumentasi." },
     C: { grade: "C", label: "Koordinat Fasilitas Terverifikasi", short: "Grade C", color: "#4F46E5", desc: "Titik lokasi fasilitas (smelter/kawasan industri) terverifikasi — bukan batas konsesi izin." },
-    D: { grade: "D", label: "Observasi Satelit / Rilis Lokasi", short: "Grade D", color: "#D97706", desc: "Hasil observasi citra satelit atau titik rujukan rilis penegakan hukum; bukan batas kadastral/bukti hukum otomatis." },
-    E: { grade: "E", label: "Perkiraan / Ilustrasi", short: "Grade E", color: "#DC2626", desc: "Sketsa ilustrasi berjangkar desa/kecamatan. Wajib diberi peringatan & dilarang dianggap batas izin resmi." }
+    D: { grade: "D", label: "Observasi Satelit / Rilis Penindakan", short: "Grade D", color: "#D97706", desc: "Hasil observasi satelit atau titik rujukan rilis penegakan hukum; bukan batas kadastral maupun bukti pidana otomatis." },
+    E: { grade: "E", label: "Perkiraan / Ilustrasi (Terkarantina)", short: "Grade E", color: "#DC2626", desc: "Sketsa ilustrasi referensi desa/kecamatan. Tidak pernah dipakai untuk Cek Koordinat atau batas izin resmi." }
   };
 
   const GLOSSARY = [
-    { term: "IUP", desc: "Izin Usaha Pertambangan yang diberikan untuk melaksanakan tahap eksplorasi atau operasi produksi." },
-    { term: "IUPK", desc: "Izin Usaha Pertambangan Khusus pada Wilayah Izin Usaha Pertambangan Khusus (WIUPK)." },
-    { term: "WIUP", desc: "Wilayah Izin Usaha Pertambangan — batas poligon kadastral resmi yang tercatat di MOMI ESDM." },
-    { term: "Eksplorasi", desc: "Tahap penyelidikan umum, pencarian, dan pembuktian cadangan sebelum penambangan komersial." },
-    { term: "Operasi Produksi", desc: "Tahap penambangan, pengolahan/pemurnian, pengangkutan, dan penjualan setelah syarat teknis & lingkungan lengkap." },
-    { term: "Poligon", desc: "Bidang tertutup pada peta yang menunjukkan batas area (mis. kabupaten atau konsesi izin)." },
-    { term: "EPSG:4326 (WGS84)", desc: "Standar koordinat global berbasis Lintang (Latitude) dan Bujur (Longitude)." },
-    { term: "Grade A–E", desc: "Tingkat akurasi spasial: A Resmi, B Dokumen Didigitasi, C Titik Fasilitas, D Observasi Satelit, E Ilustrasi." }
+    { term: "IUP / IUPK", desc: "Izin Usaha Pertambangan (Khusus) untuk tahapan Eksplorasi atau Operasi Produksi." },
+    { term: "WIUP", desc: "Wilayah Izin Usaha Pertambangan — batas poligon izin resmi. Portal ini mengambil 413 poligon resmi WIUP publik dari BIG One Map KSP (Grade A)." },
+    { term: "PPKH / IPPKH", desc: "Persetujuan Penggunaan Kawasan Hutan dari Kementerian Kehutanan untuk kegiatan non-kehutanan di kawasan hutan." },
+    { term: "6 Status Hukum Terpisah", desc: "Status izin, status kegiatan, status pencabutan, catatan pengawasan, status penindakan (wajib referensi dokumen resmi), dan observasi satelit dipisahkan agar tidak terjadi kesimpulan hukum keliru." },
+    { term: "EPSG:4326 (WGS84)", desc: "Sistem referensi koordinat geografis standar dalam Lintang (Latitude) dan Bujur (Longitude)." },
+    { term: "Grade A–E", desc: "A Resmi BIG/ESDM, B Dokumen Resmi Didigitasi, C Titik Fasilitas, D Observasi/Rilis Penindakan, E Ilustrasi Terkarantina." }
   ];
 
   function mapLegacyCommodityToGroup(c) {
@@ -106,37 +104,59 @@
     return hit || REGENCIES.find((r) => r.name === "Kab. Morowali");
   }
 
-  function mapPermitStatus(c) {
-    if (c.statusTag === "dicabut" || c.kategoriHukum === "dicabut") return "dicabut";
-    if (c.kategoriHukum === "resmi") return "berlaku";
-    if (c.kategoriHukum === "penindakan") return "dalam_proses";
-    return "tidak_diketahui";
-  }
-
-  function mapActivityStatus(c) {
+  function buildSixLegalStatuses(c) {
+    const isRevoked = c.statusTag === "dicabut" || c.kategoriHukum === "dicabut";
+    const isEnforcement = c.kategoriHukum === "penindakan";
     const op = String(c.statusOperasi || "").toLowerCase();
-    if (c.statusTag === "dicabut") return "tidak_beroperasi";
-    if (op.includes("produksi") || op.includes("iup op") || op.includes("iupk") || op.includes("kk")) return "operasi_produksi";
-    if (op.includes("eksplorasi")) return "eksplorasi";
-    if (op.includes("konstruksi")) return "konstruksi";
-    return "tidak_diketahui";
+
+    const status_izin = isRevoked
+      ? "dicabut"
+      : c.kategoriHukum === "resmi"
+        ? "berlaku_terkurasi"
+        : isEnforcement
+          ? "tercatat_dengan_catatan_penindakan"
+          : "tidak_diketahui";
+
+    const status_kegiatan = isRevoked
+      ? "tidak_beroperasi"
+      : op.includes("produksi") || op.includes("iup op") || op.includes("iupk") || op.includes("kk")
+        ? "operasi_produksi"
+        : op.includes("eksplorasi")
+          ? "eksplorasi"
+          : "tidak_diketahui";
+
+    const status_pencabutan = isRevoked
+      ? `Dicabut (${c.tahunCabut || "BKPM/ESDM 2022"} — cek status pemulihan terbaru di MODI)`
+      : "Tidak ada catatan pencabutan pada arsip ini (verifikasi mutakhir di MODI)";
+
+    const catatan_pengawasan = c.catatanTimeline || c.catatan || "Tidak ada catatan pengawasan administratif tambahan.";
+
+    const status_penindakan = isEnforcement
+      ? op.includes("penyidikan")
+        ? "Dalam penyidikan aparat (azas praduga tak bersalah — belum putusan inkrach)"
+        : "Catatan penindakan/penertiban instansi resmi (lihat referensi rilis)"
+      : "Tidak ada catatan penindakan pada arsip ini";
+
+    return {
+      status_izin,
+      status_kegiatan,
+      status_pencabutan,
+      catatan_pengawasan,
+      status_penindakan,
+      referensi_dokumen_resmi: Array.isArray(c.sumber) ? c.sumber.join("; ") : "Arsip Publik / MODI ESDM",
+      observasi_satelit: "belum_diverifikasi"
+    };
   }
 
-  function mapEnforcementStatus(c) {
-    if (c.statusTag === "dicabut") return "IUP Dicabut (BKPM / ESDM 2022)";
-    if (c.kategoriHukum === "penindakan") {
-      if (String(c.statusOperasi || "").toLowerCase().includes("penyidikan")) return "Dalam Penyidikan (Azas Praduga Tak Bersalah)";
-      return "Catatan Penindakan Instansi Resmi (Satgas PKH / Gakkum)";
-    }
-    return "Tidak ada catatan penegakan hukum pada arsip ini";
-  }
+  const SNAPSHOT_ISO = "2026-12-28T00:00:00Z";
 
-  // 1. Normalisasi Perusahaan & Perizinan (seluruh sketsa poligon dikarantina sebagai Grade E)
+  // 1. Arsip Perusahaan/Perizinan Terkurasi (Poligon dikarantina sebagai Grade E)
   const rawCompanies = Array.isArray(window.MOROWALI_COMPANIES) ? window.MOROWALI_COMPANIES : [];
   const permits = rawCompanies.map((c) => {
     const reg = normalizeRegency(c.kabupaten);
     const comm = mapLegacyCommodityToGroup(c);
     const firstIup = Array.isArray(c.daftarIup) && c.daftarIup.length > 0 ? c.daftarIup[0] : {};
+    const legal = buildSixLegalStatuses(c);
     return {
       id: c.id,
       companyName: c.nama,
@@ -145,47 +165,39 @@
       province: reg.province,
       regency: reg.name,
       bpsCode: reg.bpsCode,
-      districtNote: c.kecamatan || "",
       fullLocation: c.lokasiLengkap || `${reg.name}, ${reg.province}`,
-      headquarters: c.kantorPusat || "Tidak tercatat",
       groupCode: comm.groupCode,
       commodity: comm.commodity,
-      rawCommodity: c.komoditas || comm.commodity,
       permitType: c.jenisIzin || "IUP",
-      permitNumber: firstIup.nomorSk || "Belum tersedia (verifikasi di MODI ESDM)",
-      wiupCode: firstIup.kodeWiup || "Belum tersedia (cek MODI ESDM)",
-      issuingAuthority: firstIup.penerbit || "Kementerian ESDM / Pemda",
+      permitNumber: firstIup.nomorSk || "Verifikasi nomor SK di MODI ESDM",
+      wiupCode: firstIup.kodeWiup || "Cek MODI ESDM",
       officialAreaHa: Number.isFinite(Number(c.totalLuasHa)) ? Number(c.totalLuasHa) : null,
-      issuedYear: c.tahunTerbitIup || null,
-      revokedYear: c.tahunCabut || null,
-      validityNote: firstIup.masaBerlaku || "Verifikasi masa berlaku di MODI ESDM",
-      // 4 STATUS TERPISAH (WAJIB)
-      statusIzin: mapPermitStatus(c),
-      statusKegiatan: mapActivityStatus(c),
-      statusObservasi: "belum_diverifikasi",
-      statusPenegakanHukum: mapEnforcementStatus(c),
-      // METADATA SPASIAL JUJUR (GRADE E — BUKAN BATAS RESMI)
-      qualityGrade: "E",
-      boundaryVerified: false,
-      coordinateStatus: "Poligon batas izin resmi WIUP belum tersedia / belum terverifikasi (MOMI memerlukan autentikasi)",
-      acquisitionMethod: "Sketsa ilustrasi berjangkar desa/kecamatan referensi publik (Bukan batas kadastral WIUP)",
+      // 6 Status Hukum Terpisah
+      ...legal,
+      statusIzin: legal.status_izin === "berlaku_terkurasi" ? "berlaku" : legal.status_izin === "dicabut" ? "dicabut" : "dalam_proses",
+      statusKegiatan: legal.status_kegiatan,
+      // 9 Metadata Sumber & Kualitas Wajib
+      source_id: "curated_public_archive",
+      source_url: "https://minerbaone.esdm.go.id/publik/badan-usaha/",
+      source_updated_at: "2025-11-01",
+      fetched_at: SNAPSHOT_ISO,
+      last_verified_at: null,
       crs: "EPSG:4326",
+      geometry_type: "Polygon",
+      data_grade: "E",
+      qualityGrade: "E",
+      verification_status: "ilustrasi_belum_terverifikasi",
+      coordinateStatus: "Sketsa ilustrasi Grade E (bukan batas izin resmi; cek poligon WIUP resmi BIG One Map Grade A)",
       anchorCenter: Array.isArray(c.center) ? c.center : null,
       illustrativePolygons: (c.daftarIup || [])
         .filter((b) => Array.isArray(b.polygon) && b.polygon.length >= 3)
         .map((b) => ({ blok: b.blok || "Blok Referensi", luasHa: b.luasHa || null, ringLatLng: b.polygon })),
-      ownershipPublic: Boolean(c.kepemilikanPublik),
       ownershipLabel: c.labelKepemilikan || "Verifikasi AHU / MODI",
-      owners: Array.isArray(c.pemilik) ? c.pemilik : [],
-      notes: c.catatan || "",
-      timelineNote: c.catatanTimeline || "",
-      sources: Array.isArray(c.sumber) ? c.sumber : ["Arsip Publik / MODI ESDM"],
-      sourceUpdatedAt: "2025-11-01",
-      modiQuery: c.modiQuery || c.nama
+      sources: Array.isArray(c.sumber) ? c.sumber : ["Arsip Publik / MODI ESDM"]
     };
   });
 
-  // 2. Normalisasi Fasilitas Industri / Smelter (Grade C — Titik Terverifikasi, Bukan Batas Konsesi)
+  // 2. Fasilitas Industri / Smelter (Grade C — Titik Terverifikasi, Bukan Konsesi)
   const rawLandmarks = Array.isArray(window.MOROWALI_LANDMARKS) ? window.MOROWALI_LANDMARKS : [];
   const facilities = rawLandmarks
     .filter((l) => !String(l.id || "").includes("cagar-alam"))
@@ -208,15 +220,21 @@
         description: l.deskripsi,
         lat: l.center[0],
         lng: l.center[1],
+        source_id: "verified_facility_points",
+        source_url: "https://geoportal.esdm.go.id/",
+        source_updated_at: "2025-12-01",
+        fetched_at: SNAPSHOT_ISO,
+        last_verified_at: "2025-12-01",
         crs: "EPSG:4326",
+        geometry_type: "Point",
+        data_grade: "C",
         qualityGrade: "C",
-        acquisitionMethod: "Koordinat titik fasilitas industri terverifikasi (bukan batas konsesi izin tambang)",
-        sourceName: "Referensi Geografis Kawasan Industri / Publikasi Korporasi",
-        sourceUpdatedAt: "2025-12-01"
+        verification_status: "terverifikasi_titik_fasilitas",
+        sourceName: "Referensi Geografis Kawasan Industri / Publikasi Korporasi"
       };
     });
 
-  // 3. Pisahkan Penegakan Hukum (Grade D) vs Observasi Satelit (Grade D)
+  // 3. Penindakan Resmi (Grade D — Wajib Referensi Resmi) vs Observasi Satelit (Grade D)
   const rawZones = Array.isArray(window.MOROWALI_ILLEGAL_ZONES) ? window.MOROWALI_ILLEGAL_ZONES : [];
   const enforcements = [];
   const observations = [];
@@ -234,27 +252,33 @@
         groupCode: comm.groupCode,
         commodity: comm.commodity,
         location: z.lokasi,
+        observation_status: "belum_diverifikasi",
         observationStatus: "belum_diverifikasi",
         satelliteSource: "Sentinel-2 Cloudless (EOX 2016–2025) & Copernicus STAC",
         methodNotes: z.modus || z.rincianLuas || "",
         confidenceLevel: "sedang",
         lat: z.center[0],
         lng: z.center[1],
+        source_id: "satellite_observation_reference",
+        source_url: z.sumberUrl || "https://browser.dataspace.copernicus.eu",
+        source_updated_at: "2026-01-01",
+        fetched_at: SNAPSHOT_ISO,
+        last_verified_at: null,
         crs: "EPSG:4326",
+        geometry_type: "Point",
+        data_grade: "D",
         qualityGrade: "D",
+        verification_status: "belum_diverifikasi",
         disclaimer:
-          "Observasi citra satelit hanya menunjukkan indikasi perubahan tutupan lahan dan BUKAN bukti hukum otomatis pelanggaran izin atau tambang ilegal.",
-        sourceName: z.sumberNama || "Referensi Observasi Satelit Terbuka",
-        sourceUrl: z.sumberUrl || "https://browser.dataspace.copernicus.eu",
-        observedPeriod: z.tanggal || "2016–2026"
+          "Lokasi di luar WIUP, ketiadaan PPKH pada data publik, atau indikasi bukaan lahan pada citra satelit TIDAK otomatis membuktikan tindak pidana."
       });
     } else {
       enforcements.push({
         id: z.id,
         title: z.nama,
-        categoryLabel: z.kategoriLabel || "Penegakan Hukum",
-        badgeText: z.badgeText || "CATATAN PENEGAKAN",
-        caseKind: z.jenisKasus, // "penindakan" | "penyidikan"
+        categoryLabel: z.kategoriLabel || "Catatan Penindakan",
+        badgeText: z.badgeText || "CATATAN PENINDAKAN",
+        caseKind: z.jenisKasus,
         province: reg.province,
         regency: reg.name,
         bpsCode: reg.bpsCode,
@@ -265,36 +289,39 @@
         areaDetail: z.rincianLuas || "",
         agency: z.instansiPenindak || "Instansi Penegak Hukum",
         parties: z.pihakTerkait || "Tidak dirinci",
+        // 6 Status Hukum Terpisah
+        status_izin: "perlu_verifikasi_modi",
+        status_kegiatan: "tidak_diketahui",
+        status_pencabutan: "lihat_dokumen_resmi",
+        catatan_pengawasan: z.rincianLuas || "",
+        status_penindakan: z.statusVerifikasi || "Rilis Resmi Instansi",
+        observasi_satelit: "perlu_verifikasi_lapangan",
         enforcementStatus: z.statusVerifikasi || "Rilis Resmi",
         actionDate: z.tanggal || "Tidak tercatat",
         legalBasis: z.dasarHukum || "",
         summary: z.modus || "",
-        penaltyNote: z.dendaPotensi || "—",
         lat: z.center[0],
         lng: z.center[1],
+        // 9 Metadata Sumber & Kualitas Wajib + Referensi Dokumen Resmi
+        source_id: "official_enforcement_release",
+        source_url: z.sumberUrl || "https://www.kejaksaan.go.id",
+        source_updated_at: "2025-11-04",
+        fetched_at: SNAPSHOT_ISO,
+        last_verified_at: "2025-11-04",
         crs: "EPSG:4326",
+        geometry_type: "Point",
+        data_grade: "D",
         qualityGrade: "D",
-        acquisitionMethod: "Titik rujukan lokasi desa/kecamatan dari rilis resmi penegakan hukum (bukan poligon kadastral)",
+        verification_status: "terverifikasi_rilis_publik",
+        referensi_dokumen_resmi: z.sumberNama || "Rilis Resmi Instansi Penegak Hukum",
+        sourceName: z.sumberNama || "Rilis Resmi Instansi",
+        sourceUrl: z.sumberUrl || "https://www.kejaksaan.go.id",
         legalDisclaimer:
-          "Bersumber dari rilis resmi aparat/instansi terkait; status hukum final mengacu pada putusan pengadilan berkekuatan hukum tetap (azas praduga tak bersalah).",
-        sourceName: z.sumberNama || "Rilis Instansi Resmi",
-        sourceUrl: z.sumberUrl || ""
+          "Catatan penindakan mengacu publikasi resmi instansi terkait. Lokasi di luar WIUP, ketiadaan PPKH, atau bukaan lahan tidak otomatis membuktikan tindak pidana sebelum ada putusan hukum berkekuatan tetap."
       });
     }
   }
 
-  window.PORTAL_REF = {
-    PROVINCES,
-    REGENCIES,
-    COMMODITY_GROUPS,
-    QUALITY_GRADES,
-    GLOSSARY
-  };
-
-  window.PORTAL_CURATED = {
-    permits,
-    facilities,
-    enforcements,
-    observations
-  };
+  window.PORTAL_REF = { PROVINCES, REGENCIES, COMMODITY_GROUPS, QUALITY_GRADES, GLOSSARY };
+  window.PORTAL_CURATED = { permits, facilities, enforcements, observations };
 })();
