@@ -28,8 +28,8 @@
           </svg>
         </div>
         <div class="momi-brand-text">
-          <span class="momi-brand-title">WebNikel Morowali <span class="momi-tag">GIS Portal</span></span>
-          <span class="momi-brand-sub">Mineral &amp; Nikel · Adaptasi Minerba One Map Indonesia</span>
+          <span class="momi-brand-title">ESDM One Map · <span class="momi-brand-accent">WebNikel Morowali</span></span>
+          <span class="momi-brand-sub">Mineral &amp; Nikel · Klasifikasi IUP Resmi, Dicabut &amp; Ilegal (Timeline 2016–2026)</span>
         </div>
       </a>
     </div>
@@ -185,15 +185,31 @@
             <div class="basemap-grid">
               <button class="bm-card active" type="button" data-basemap="satellite">
                 <div class="bm-thumb bm-sat"></div>
-                <span>Citra Satelit Esri</span>
+                <span>Citra Esri (Terbaru)</span>
+              </button>
+              <button class="bm-card" type="button" data-basemap="s2_2025">
+                <div class="bm-thumb bm-s2-24"></div>
+                <span>Sentinel-2 (2025)</span>
               </button>
               <button class="bm-card" type="button" data-basemap="s2_2024">
                 <div class="bm-thumb bm-s2-24"></div>
                 <span>Sentinel-2 (2024)</span>
               </button>
+              <button class="bm-card" type="button" data-basemap="s2_2022">
+                <div class="bm-thumb bm-s2-20"></div>
+                <span>Sentinel-2 (2022)</span>
+              </button>
               <button class="bm-card" type="button" data-basemap="s2_2020">
                 <div class="bm-thumb bm-s2-20"></div>
                 <span>Sentinel-2 (2020)</span>
+              </button>
+              <button class="bm-card" type="button" data-basemap="s2_2018">
+                <div class="bm-thumb bm-s2-18"></div>
+                <span>Sentinel-2 (2018)</span>
+              </button>
+              <button class="bm-card" type="button" data-basemap="s2_2016">
+                <div class="bm-thumb bm-s2-18"></div>
+                <span>Sentinel-2 (2016)</span>
               </button>
               <button class="bm-card" type="button" data-basemap="topo">
                 <div class="bm-thumb bm-topo"></div>
@@ -216,20 +232,21 @@
           </div>
         </div>
 
-        <!-- Compact Quick Summary Pill (Top-Center/Left-Offset, desktop friendly) -->
-        <div class="gis-summary-chips" aria-label="Ringkasan status IUP">
-          <button class="sum-chip chip-resmi" type="button" data-quick-status="resmi">
-            <span class="dot"></span><strong id="chipResmiCount">10</strong> Resmi
+        <!-- Compact Quick Classification Chips (Top-Center/Left-Offset, desktop friendly) -->
+        <div class="gis-summary-chips" aria-label="Klasifikasi tampilan IUP">
+          <button class="sum-chip active" type="button" data-class-filter="all">
+            Semua
           </button>
-          <button class="sum-chip chip-eval" type="button" data-quick-status="evaluasi">
+          <button class="sum-chip chip-resmi" type="button" data-class-filter="tidak_ilegal">
+            <span class="dot"></span><strong id="chipResmiCount">10</strong> Tidak Ilegal
+          </button>
+          <button class="sum-chip chip-eval" type="button" data-class-filter="evaluasi">
             <span class="dot"></span><strong id="chipEvalCount">9</strong> Evaluasi/PPKH
           </button>
-          <button class="sum-chip chip-revoked" type="button" data-quick-status="dicabut">
-            <span class="dot"></span><strong id="chipDicabutCount">4</strong> Dicabut
+          <button class="sum-chip chip-illegal" type="button" data-class-filter="ilegal_dicabut">
+            <span class="dot"></span><strong id="chipIlegalCount">13</strong> Ilegal/Dicabut
           </button>
-          <button class="sum-chip chip-illegal" type="button" data-quick-status="ilegal">
-            <span class="dot"></span><strong id="chipIlegalCount">8</strong> Kasus/Pantau
-          </button>
+          <span class="sum-chip-static" title="Jumlah IUP Dicabut (BKPM 2022)"><strong id="chipDicabutCount">5</strong> Dicabut</span>
         </div>
 
         <!-- Bottom-Left Vertical Stack (MOMI style: Fullscreen, My Location, Home, Zoom +/-) -->
@@ -261,17 +278,53 @@
           </div>
         </div>
 
+        <!-- Floating Historical Timeline Slider (Cek Pembukaan Lahan Sebelum Izin Terbit) -->
+        <div id="timelineBar" class="timeline-bar" aria-label="Timeline satelit dan status izin tahunan">
+          <div class="tl-top">
+            <button id="btnTimelinePlay" class="tl-play-btn" type="button" title="Putar perubahan citra satelit per tahun">
+              <span id="tlPlayIcon">&#9654;</span> <span id="tlPlayLabel">Putar</span>
+            </button>
+            <div class="tl-title">
+              <strong>Cek Tahun:</strong>
+              <span id="tlYearBadge" class="tl-year-badge">2026 (Terbaru)</span>
+              <span id="tlBasemapHint" class="tl-bm-hint">Esri World Imagery</span>
+            </div>
+            <div id="tlStatsPill" class="tl-stats-pill">Memuat...</div>
+            <label class="tl-sync-chk" title="Sinkronkan citra satelit sesuai tahun">
+              <input id="chkTimelineSyncBasemap" type="checkbox" checked />
+              <span>Citra</span>
+            </label>
+          </div>
+          <div class="tl-slider-wrap">
+            <input id="timelineSlider" type="range" min="2016" max="2026" step="1" value="2026" aria-label="Pilih tahun peta dan izin" />
+            <div class="tl-ticks">
+              <button type="button" data-tl-year="2016">2016</button>
+              <button type="button" data-tl-year="2017">2017</button>
+              <button type="button" data-tl-year="2018">2018</button>
+              <button type="button" data-tl-year="2019">2019</button>
+              <button type="button" data-tl-year="2020">2020</button>
+              <button type="button" data-tl-year="2021">2021</button>
+              <button type="button" data-tl-year="2022">2022</button>
+              <button type="button" data-tl-year="2023">2023</button>
+              <button type="button" data-tl-year="2024">2024</button>
+              <button type="button" data-tl-year="2025">2025</button>
+              <button type="button" data-tl-year="2026" class="active">Baru</button>
+            </div>
+          </div>
+        </div>
+
         <!-- Bottom-Center Collapsible Attribute Table Drawer (authentic Web AppBuilder!) -->
         <div id="attrDrawer" class="attr-drawer collapsed">
           <button id="btnToggleAttrDrawer" class="attr-drawer-tab" type="button">
             <span id="attrDrawerIcon">&#9650;</span>
-            <span>Tabel Atribut (IUP Resmi, Dicabut &amp; Kasus Ilegal)</span>
+            <span>Buka Tabel Atribut (Resmi vs Ilegal &amp; Cek Pra-Izin)</span>
           </button>
           <div class="attr-drawer-body">
             <div class="attr-toolbar">
               <div class="attr-tab-group">
-                <button class="attr-tab active" type="button" data-attr-tab="iup">Daftar IUP (Resmi / Evaluasi / Dicabut)</button>
-                <button class="attr-tab" type="button" data-attr-tab="ilegal">Daftar Ilegal / Luar IUP / Satgas PKH</button>
+                <button class="attr-tab active" type="button" data-attr-tab="iup">Semua IUP (Resmi / Evaluasi / Dicabut)</button>
+                <button class="attr-tab" type="button" data-attr-tab="ilegal">Daftar Ilegal / Tanpa Izin</button>
+                <button class="attr-tab" type="button" data-attr-tab="praizin">Cek Pra-Izin (Tahun Terbit SK)</button>
               </div>
               <div class="attr-toolbar-right">
                 <button id="btnAttrExportCsv" class="btn-esdm-outline btn-xs" type="button">Ekspor CSV</button>
@@ -307,6 +360,18 @@
           <div class="dock-content">
             <!-- Tab: Layers (Peta Aktif) -->
             <div id="sidePaneLayers" class="side-pane active">
+              <!-- Authentic geoportal.esdm.go.id/minerba/ green pill switch -->
+              <label class="esdm-switch-row" title="Tegas pisahkan tampilan warna Tidak Ilegal vs Evaluasi vs Ilegal/Dicabut/Pra-Izin">
+                <span class="esdm-switch-text">
+                  <strong>Mode Klasifikasi Tegas</strong>
+                  <small>Biru/Hijau = Tidak Ilegal · Merah = Ilegal/Pra-Izin</small>
+                </span>
+                <span class="esdm-switch">
+                  <input type="checkbox" id="chkStrictClassify" checked />
+                  <span class="esdm-slider"></span>
+                </span>
+              </label>
+
               <div class="layer-section-label">Lapisan Data Spasial IUP</div>
               <label class="layer-item">
                 <input type="checkbox" id="lyrResmi" checked />
@@ -419,6 +484,10 @@
                 <div><strong>Ilegal / Luar IUP / Tanpa PPKH</strong><small>Kasus penindakan resmi Satgas PKH, Gakkum Kemenhut, Polda, atau penyidikan Kejati</small></div>
               </div>
               <div class="leg-row">
+                <span class="swatch sw-praizin"></span>
+                <div><strong>Pra-Izin (Belum Ada IUP di Tahun Terpilih)</strong><small>Muncul otomatis saat menggeser Timeline ke tahun sebelum SK terbit</small></div>
+              </div>
+              <div class="leg-row">
                 <span class="swatch sw-pantau"></span>
                 <div><strong>Zona Pantauan Satelit (Mandiri)</strong><small>Referensi cek visual citra satelit — bukan tuduhan hukum</small></div>
               </div>
@@ -509,6 +578,10 @@
               <label class="inline-select">
                 <span>Kiri (Lama):</span>
                 <select id="satLeftLayer">
+                  <option value="s2_2016">Sentinel-2 (2016)</option>
+                  <option value="s2_2017">Sentinel-2 (2017)</option>
+                  <option value="s2_2018">Sentinel-2 (2018)</option>
+                  <option value="s2_2019">Sentinel-2 (2019)</option>
                   <option value="s2_2020" selected>Sentinel-2 (2020)</option>
                   <option value="s2_2021">Sentinel-2 (2021)</option>
                   <option value="s2_2022">Sentinel-2 (2022)</option>
@@ -519,8 +592,10 @@
                 <span>Kanan (Baru):</span>
                 <select id="satRightLayer">
                   <option value="satellite" selected>Esri World Imagery (Terbaru)</option>
+                  <option value="s2_2025">Sentinel-2 (2025)</option>
                   <option value="s2_2024">Sentinel-2 (2024)</option>
                   <option value="s2_2023">Sentinel-2 (2023)</option>
+                  <option value="s2_2022">Sentinel-2 (2022)</option>
                 </select>
               </label>
             </div>
@@ -727,7 +802,8 @@
               <thead>
                 <tr>
                   <th><button class="sort-btn" data-sort="nama" type="button">Perusahaan <span class="sort-arrow"></span></button></th>
-                  <th><button class="sort-btn" data-sort="kategoriHukum" type="button">Status Izin <span class="sort-arrow"></span></button></th>
+                  <th><button class="sort-btn" data-sort="kategoriHukum" type="button">Klasifikasi Ilegal / Resmi <span class="sort-arrow"></span></button></th>
+                  <th><button class="sort-btn" data-sort="tahunTerbitIup" type="button">Thn Terbit / Cabut <span class="sort-arrow"></span></button></th>
                   <th><button class="sort-btn" data-sort="kecamatan" type="button">Lokasi <span class="sort-arrow"></span></button></th>
                   <th>Nomor SK / SK Pencabutan</th>
                   <th class="num-col"><button class="sort-btn active desc" data-sort="totalLuasHa" type="button">Luas (Ha) <span class="sort-arrow"></span></button></th>

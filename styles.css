@@ -95,6 +95,294 @@ a:hover {
 }
 
 /* ==================== HEADER (Authentic ESDM One Map #8B4513) ==================== */
+.momi-brand-accent {
+  color: #ffd54f;
+}
+
+.momi-header {
+  height: 44px;
+}
+
+.bm-s2-18 {
+  background: linear-gradient(125deg, #0b3d2e 0%, #14532d 55%, #3f6212 85%, #57534e 100%);
+}
+
+.sum-chip.active {
+  background: var(--esdm-brown);
+  border-color: var(--gold-bright);
+}
+
+.sum-chip-static {
+  background: rgba(51, 65, 85, 0.78);
+  color: #e2e8f0;
+  border: 1px dashed rgba(203, 213, 225, 0.5);
+  border-radius: 4px;
+  padding: 5px 8px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* ESDM Green Pill Toggle Switch (authentic geoportal.esdm.go.id/minerba/) */
+.esdm-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.esdm-switch-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.esdm-switch-text strong {
+  font-size: 0.77rem;
+  color: #166534;
+}
+
+.esdm-switch-text small {
+  font-size: 0.67rem;
+  color: #15803d;
+}
+
+.esdm-switch {
+  position: relative;
+  display: inline-block;
+  width: 38px;
+  height: 21px;
+  flex-shrink: 0;
+}
+
+.esdm-switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.esdm-slider {
+  position: absolute;
+  inset: 0;
+  background: #9ca3af;
+  border-radius: 999px;
+  transition: background 0.18s ease;
+}
+
+.esdm-slider::before {
+  content: "";
+  position: absolute;
+  width: 15px;
+  height: 15px;
+  left: 3px;
+  top: 3px;
+  background: #ffffff;
+  border-radius: 50%;
+  transition: transform 0.18s ease;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+.esdm-switch input:checked + .esdm-slider {
+  background: #4caf50;
+}
+
+.esdm-switch input:checked + .esdm-slider::before {
+  transform: translateX(17px);
+}
+
+.sw-praizin {
+  background: rgba(239, 68, 68, 0.2);
+  border: 2px dashed #e11d48;
+}
+
+.badge-praizin {
+  background: #ffe4e6;
+  color: #9f1239;
+  border: 1px dashed #e11d48;
+}
+
+/* ==================== FLOATING TIMELINE BAR (2016-2026) ==================== */
+.timeline-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 34px;
+  transform: translateX(-50%);
+  z-index: 540;
+  width: min(640px, calc(100vw - 410px));
+  min-width: 360px;
+  background: rgba(15, 23, 32, 0.88);
+  color: #ffffff;
+  border: 1px solid rgba(255, 179, 0, 0.65);
+  border-radius: 6px;
+  padding: 7px 12px 6px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(6px);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.tl-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tl-play-btn {
+  border: 1px solid var(--gold);
+  background: var(--esdm-brown);
+  color: #ffffff;
+  border-radius: 4px;
+  padding: 3px 9px;
+  font-family: inherit;
+  font-size: 0.7rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tl-play-btn:hover {
+  background: var(--esdm-brown-hover);
+}
+
+.tl-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.73rem;
+}
+
+.tl-year-badge {
+  background: var(--gold);
+  color: #2b1606;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 1px 7px;
+  border-radius: 3px;
+}
+
+.tl-bm-hint {
+  font-size: 0.67rem;
+  color: #bae6fd;
+  font-family: var(--font-mono);
+}
+
+.tl-stats-pill {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  color: #f8fafc;
+  background: rgba(255, 255, 255, 0.12);
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.tl-sync-chk {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.68rem;
+  color: #e2e8f0;
+  cursor: pointer;
+}
+
+.tl-sync-chk input {
+  accent-color: #4caf50;
+  cursor: pointer;
+}
+
+.tl-slider-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tl-slider-wrap input[type="range"] {
+  width: 100%;
+  accent-color: var(--gold-bright);
+  cursor: pointer;
+  height: 14px;
+  margin: 0;
+}
+
+.tl-ticks {
+  display: grid;
+  grid-template-columns: repeat(11, 1fr);
+  gap: 2px;
+}
+
+.tl-ticks button {
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.72);
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 600;
+  padding: 1px 0;
+  cursor: pointer;
+  border-radius: 2px;
+}
+
+.tl-ticks button:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.tl-ticks button.active {
+  color: #2b1606;
+  background: var(--gold-bright);
+  font-weight: 800;
+}
+
+@media (max-width: 1120px) {
+  .timeline-bar {
+    left: 14px;
+    transform: none;
+    width: calc(100vw - 390px);
+    min-width: 280px;
+  }
+}
+
+@media (max-width: 820px) {
+  .timeline-bar {
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: 34px;
+    width: calc(100vw - 24px);
+    min-width: 0;
+  }
+  .tl-bm-hint,
+  .tl-stats-pill {
+    display: none;
+  }
+  .gis-stage.attr-drawer-open .timeline-bar {
+  display: none;
+}
+
+.gis-stage.attr-drawer-open .gis-bl-stack {
+  bottom: 282px;
+}
+
+.gis-stage.attr-drawer-open .momi-right-dock {
+  bottom: 278px;
+}
+
+.gis-bl-stack {
+    bottom: 120px;
+  }
+}
+
 .momi-header {
   position: sticky;
   top: 0;
@@ -634,6 +922,18 @@ a:hover {
 .chip-illegal .dot { background: #ef4444; }
 
 /* Bottom-Left Vertical Control Stack + Coordinate Pill */
+.gis-stage.attr-drawer-open .timeline-bar {
+  display: none;
+}
+
+.gis-stage.attr-drawer-open .gis-bl-stack {
+  bottom: 282px;
+}
+
+.gis-stage.attr-drawer-open .momi-right-dock {
+  bottom: 278px;
+}
+
 .gis-bl-stack {
   position: absolute;
   left: 14px;

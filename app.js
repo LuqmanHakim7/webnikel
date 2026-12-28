@@ -19,6 +19,11 @@
       url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
       options: { maxZoom: 18, attribution: "Tiles &copy; Esri World Imagery" }
     },
+    s2_2025: {
+      label: "Sentinel-2 (2025)",
+      url: "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2025_3857/default/g/{z}/{y}/{x}.jpg",
+      options: { maxZoom: 17, maxNativeZoom: 14, attribution: "Sentinel-2 cloudless &copy; EOX IT Services GmbH" }
+    },
     s2_2024: {
       label: "Sentinel-2 (2024)",
       url: "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/{z}/{y}/{x}.jpg",
@@ -42,6 +47,26 @@
     s2_2020: {
       label: "Sentinel-2 (2020)",
       url: "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg",
+      options: { maxZoom: 17, maxNativeZoom: 14, attribution: "Sentinel-2 cloudless &copy; EOX IT Services GmbH" }
+    },
+    s2_2019: {
+      label: "Sentinel-2 (2019)",
+      url: "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2019_3857/default/g/{z}/{y}/{x}.jpg",
+      options: { maxZoom: 17, maxNativeZoom: 14, attribution: "Sentinel-2 cloudless &copy; EOX IT Services GmbH" }
+    },
+    s2_2018: {
+      label: "Sentinel-2 (2018)",
+      url: "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2018_3857/default/g/{z}/{y}/{x}.jpg",
+      options: { maxZoom: 17, maxNativeZoom: 14, attribution: "Sentinel-2 cloudless &copy; EOX IT Services GmbH" }
+    },
+    s2_2017: {
+      label: "Sentinel-2 (2017)",
+      url: "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2017_3857/default/g/{z}/{y}/{x}.jpg",
+      options: { maxZoom: 17, maxNativeZoom: 14, attribution: "Sentinel-2 cloudless &copy; EOX IT Services GmbH" }
+    },
+    s2_2016: {
+      label: "Sentinel-2 (2016)",
+      url: "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2016_3857/default/g/{z}/{y}/{x}.jpg",
       options: { maxZoom: 17, maxNativeZoom: 14, attribution: "Sentinel-2 cloudless &copy; EOX IT Services GmbH" }
     },
     topo: {
@@ -89,7 +114,12 @@
     mainSwipeRatio: 0.5,
     satSwipeRatio: 0.5,
     satLeftKey: "s2_2020",
-    satRightKey: "satellite"
+    satRightKey: "satellite",
+    timelineYear: 2026,
+    timelineSyncBasemap: true,
+    strictClassify: true,
+    classFilter: "all", // "all" | "tidak_ilegal" | "evaluasi" | "ilegal_dicabut"
+    timelineTimer: null
   };
 
   // Main Map Refs
@@ -160,7 +190,139 @@
     if (c.statusTag === "iupk") {
       return { cls: "badge-iupk", label: "IUPK Resmi", popCls: "" };
     }
-    return { cls: "badge-resmi", label: "IUP Resmi Aktif", popCls: "" };
+    return { cls: "badge-resmi", label: "Tidak Ilegal (Resmi)", popCls: "" };
+  }
+
+  function getCompanyStatusForYear(c, year = state.timelineYear) {
+    const issued = Number(c.tahunTerbitIup) || 2010;
+    const revoked = c.tahunCabut ? Number(c.tahunCabut) : null;
+    if (year < issued) {
+      return {
+        code: "pra_izin",
+        label: `Belum Ada IUP (${year})`,
+        detail: `SK baru terbit ${issued} — cek bila ada bukaan lahan di citra ${year}!`,
+        cls: "badge-praizin",
+        popCls: "pop-illegal",
+        stroke: "#e11d48",
+        fill: "#f43f5e",
+        dash: "6 4",
+        fillOpacity: 0.34,
+        isIllegalVisual: true
+      };
+    }
+    if (revoked && year >= revoked) {
+      return {
+        code: "dicabut",
+        label: `Dicabut (${revoked})`,
+        detail: `Tidak berlaku sejak ${revoked} — ilegal jika beroperasi tanpa reaktivasi.`,
+        cls: "badge-dicabut",
+        popCls: "pop-dicabut",
+        stroke: state.strictClassify ? "#dc2626" : "#475569",
+        fill: state.strictClassify ? "#64748b" : "#475569",
+        dash: "7 5",
+        fillOpacity: 0.28,
+        isIllegalVisual: true
+      };
+    }
+    if (c.kategoriHukum === "evaluasi") {
+      return {
+        code: "evaluasi",
+        label: year >= 2025 ? "Evaluasi / Penindakan" : `Aktif dgn Catatan (${year})`,
+        detail: c.catatanTimeline || c.statusCnc || "",
+        cls: "badge-eval",
+        popCls: "pop-eval",
+        stroke: "#d97706",
+        fill: "#f59e0b",
+        dash: null,
+        fillOpacity: 0.32,
+        isIllegalVisual: false
+      };
+    }
+    return {
+      code: "resmi",
+      label: c.statusTag === "iupk" ? `Tidak Ilegal · IUPK (${year})` : `Tidak Ilegal · Resmi (${year})`,
+      detail: `Berlaku sejak ${issued}${revoked ? ` s.d. dicabut ${revoked}` : ""}.`,
+      cls: c.statusTag === "iupk" ? "badge-iupk" : "badge-resmi",
+      popCls: "",
+      stroke: state.strictClassify ? (c.statusTag === "iupk" ? "#0d9488" : "#0284c7") : c.warna,
+      fill: state.strictClassify ? (c.statusTag === "iupk" ? "#14b8a6" : "#0ea5e9") : c.warna,
+      dash: null,
+      fillOpacity: 0.30,
+      isIllegalVisual: false
+    };
+  }
+
+  function timelineYearToBasemap(year) {
+    if (year >= 2026) return "satellite";
+    const key = `s2_${year}`;
+    return TILE_DEFS[key] ? key : "satellite";
+  }
+
+  function setTimelineYear(year, opts = {}) {
+    const y = Math.max(2016, Math.min(2026, Number(year) || 2026));
+    state.timelineYear = y;
+
+    const slider = document.getElementById("timelineSlider");
+    if (slider) slider.value = String(y);
+    const badge = document.getElementById("tlYearBadge");
+    if (badge) badge.textContent = y >= 2026 ? "2026 (Terbaru)" : String(y);
+
+    document.querySelectorAll("[data-tl-year]").forEach((btn) => {
+      btn.classList.toggle("active", Number(btn.dataset.tlYear) === y);
+    });
+
+    const targetBm = timelineYearToBasemap(y);
+    const hint = document.getElementById("tlBasemapHint");
+    if (hint) hint.textContent = TILE_DEFS[targetBm]?.label || "";
+
+    if (state.timelineSyncBasemap && !opts.skipBasemap && map && !state.mainSwipeActive) {
+      if (state.basemap !== targetBm) {
+        if (mainBaseLayer) map.removeLayer(mainBaseLayer);
+        mainBaseLayer = createTileLayer(targetBm).addTo(map);
+        mainBaseLayer.bringToBack();
+        state.basemap = targetBm;
+        document.querySelectorAll(".bm-card").forEach((btn) => {
+          btn.classList.toggle("active", btn.dataset.basemap === targetBm);
+        });
+      }
+    }
+
+    renderMainMapLayers();
+    renderSideIndexList();
+    if (state.attrTab === "praizin" || state.attrTab === "iup") renderAttrDrawerTable();
+    updateTimelineStats();
+  }
+
+  function updateTimelineStats() {
+    const el = document.getElementById("tlStatsPill");
+    if (!el) return;
+    let berlaku = 0, praIzin = 0, dicabut = 0;
+    for (const c of state.companies) {
+      const st = getCompanyStatusForYear(c, state.timelineYear);
+      if (st.code === "pra_izin") praIzin += 1;
+      else if (st.code === "dicabut") dicabut += 1;
+      else berlaku += 1;
+    }
+    el.textContent = `Resmi: ${berlaku} · Pra-Izin: ${praIzin} · Dicabut: ${dicabut}`;
+  }
+
+  function toggleTimelinePlay() {
+    const icon = document.getElementById("tlPlayIcon");
+    const label = document.getElementById("tlPlayLabel");
+    if (state.timelineTimer) {
+      clearInterval(state.timelineTimer);
+      state.timelineTimer = null;
+      if (icon) icon.innerHTML = "&#9654;";
+      if (label) label.textContent = "Putar";
+      return;
+    }
+    if (icon) icon.innerHTML = "&#10074;&#10074;";
+    if (label) label.textContent = "Stop";
+    if (state.timelineYear >= 2026) setTimelineYear(2016);
+    state.timelineTimer = setInterval(() => {
+      const next = state.timelineYear >= 2026 ? 2016 : state.timelineYear + 1;
+      setTimelineYear(next);
+    }, 1700);
   }
 
   function zoneBadgeMeta(z) {
@@ -245,7 +407,7 @@
     setTxt("chipResmiCount", resmi);
     setTxt("chipEvalCount", evalC);
     setTxt("chipDicabutCount", dicabut);
-    setTxt("chipIlegalCount", ilegal);
+    setTxt("chipIlegalCount", ilegal + dicabut);
     setTxt("kpiResmi", resmi);
     setTxt("kpiEval", evalC);
     setTxt("kpiDicabut", dicabut);
@@ -348,12 +510,13 @@
             </div>`;
         }
         const c = h.item;
-        const m = badgeMeta(c);
+        const m = getCompanyStatusForYear(c, state.timelineYear);
         return `
-          <div style="border-left:4px solid ${escapeHtml(c.warna)};padding-left:9px;margin-bottom:8px">
+          <div style="border-left:4px solid ${escapeHtml(m.stroke)};padding-left:9px;margin-bottom:8px">
             <span class="badge ${m.cls}">${escapeHtml(m.label)}</span>
             <div style="font-weight:700;margin-top:4px">${escapeHtml(c.nama)}</div>
-            <div style="font-size:0.72rem;color:#555">SK: <span class="mono-val">${escapeHtml(h.iup.nomorSk)}</span> · ${formatHa(h.iup.luasHa)} ha</div>
+            <div style="font-size:0.72rem;color:#555">SK: <span class="mono-val">${escapeHtml(h.iup.nomorSk)}</span> · Terbit ${escapeHtml(c.tahunTerbitIup || "-")}${c.tahunCabut ? ` · Cabut ${c.tahunCabut}` : ""} · ${formatHa(h.iup.luasHa)} ha</div>
+            <div style="font-size:0.7rem;color:#666;margin-top:2px">${escapeHtml(m.detail)}</div>
             <button type="button" class="mini-link-btn" style="margin-top:4px" data-open-detail="${escapeHtml(c.id)}">Buka Detail &amp; Denah</button>
           </div>`;
       })
@@ -591,46 +754,55 @@
     companyPolyMap.clear();
     zonePolyMap.clear();
 
-    // Companies (Resmi / Evaluasi / Dicabut)
+    // Companies (Resmi / Evaluasi / Dicabut) — dynamically styled by timelineYear & strictClassify
     for (const c of state.companies) {
       const cat = c.kategoriHukum || "resmi";
+      const yrSt = getCompanyStatusForYear(c, state.timelineYear);
       const targetGrp = cat === "dicabut" ? grpDicabut : cat === "evaluasi" ? grpEval : grpResmi;
-      const bm = badgeMeta(c);
       const polys = [];
+
+      // Apply top-center classification filter
+      if (state.classFilter === "tidak_ilegal" && yrSt.code !== "resmi") continue;
+      if (state.classFilter === "evaluasi" && yrSt.code !== "evaluasi") continue;
+      if (state.classFilter === "ilegal_dicabut" && !yrSt.isIllegalVisual) continue;
 
       for (const iup of c.daftarIup || []) {
         if (!Array.isArray(iup.polygon) || iup.polygon.length < 3) continue;
         const poly = L.polygon(iup.polygon, {
-          color: cat === "dicabut" ? "#475569" : cat === "evaluasi" ? "#d97706" : c.warna,
-          weight: cat === "dicabut" ? 2.2 : 2.3,
-          dashArray: cat === "dicabut" ? "7 5" : null,
-          fillColor: cat === "dicabut" ? "#64748b" : cat === "evaluasi" ? "#f59e0b" : c.warna,
-          fillOpacity: cat === "dicabut" ? 0.22 : 0.30
+          color: yrSt.stroke,
+          weight: yrSt.isIllegalVisual ? 2.8 : 2.3,
+          dashArray: yrSt.dash,
+          fillColor: yrSt.fill,
+          fillOpacity: yrSt.fillOpacity
         });
 
         const ownerPreview = (c.pemilik || [])
           .slice(0, 2)
           .map((p) => `• ${escapeHtml(p.nama)}${p.porsi != null ? ` (${nf.format(p.porsi)}%)` : ""}`)
           .join("<br/>");
+        const preYear = c.cekTahunPra || Math.max(2016, (Number(c.tahunTerbitIup) || 2018) - 1);
 
         poly.bindTooltip(
-          `<strong>${escapeHtml(c.nama)}</strong><br/>${escapeHtml(bm.label)} · ${formatHa(iup.luasHa)} ha`,
+          `<strong>${escapeHtml(c.nama)}</strong><br/>${escapeHtml(yrSt.label)} · ${formatHa(iup.luasHa)} ha`,
           { sticky: true }
         );
         poly.bindPopup(
           `<div>
-            <div class="esri-pop-head ${bm.popCls}">${escapeHtml(c.nama)}</div>
+            <div class="esri-pop-head ${yrSt.popCls}">${escapeHtml(c.nama)}</div>
             <div class="esri-pop-body">
-              <div style="margin-bottom:5px"><span class="badge ${bm.cls}">${escapeHtml(bm.label)}</span></div>
-              <div class="esri-pop-kv"><strong>Blok:</strong> ${escapeHtml(iup.blok)}</div>
+              <div style="margin-bottom:5px;display:flex;gap:4px;flex-wrap:wrap">
+                <span class="badge ${yrSt.cls}">${escapeHtml(yrSt.label)}</span>
+                <span class="badge badge-dicabut">Terbit: ${escapeHtml(c.tahunTerbitIup || "-")}${c.tahunCabut ? ` · Cabut: ${c.tahunCabut}` : ""}</span>
+              </div>
+              <div class="esri-pop-kv"><strong>Evaluasi Thn ${state.timelineYear}:</strong> ${escapeHtml(yrSt.detail)}</div>
               <div class="esri-pop-kv"><strong>SK IUP:</strong> <span class="mono-val">${escapeHtml(iup.nomorSk)}</span></div>
               <div class="esri-pop-kv"><strong>Luas:</strong> ${formatHa(iup.luasHa)} ha · ${escapeHtml(c.kecamatan)}</div>
-              <div class="esri-pop-kv"><strong>Status:</strong> ${escapeHtml(c.statusCnc || c.statusOperasi)}</div>
               <div class="esri-pop-owners"><strong>Pemilik / Saham:</strong><br/>${ownerPreview}</div>
             </div>
             <div class="esri-pop-foot">
-              <button class="btn-esdm-primary btn-xs" type="button" data-open-detail="${escapeHtml(c.id)}">Denah &amp; Detail</button>
-              <button class="btn-esdm-outline btn-xs" type="button" data-jump-sat="${c.center[0]},${c.center[1]},13">Cek Satelit</button>
+              <button class="btn-esdm-primary btn-xs" type="button" data-open-detail="${escapeHtml(c.id)}">Detail</button>
+              <button class="btn-esdm-danger btn-xs" type="button" data-check-pre="${escapeHtml(c.id)},${preYear}">Cek Thn ${preYear}</button>
+              <button class="btn-esdm-outline btn-xs" type="button" data-jump-sat="${c.center[0]},${c.center[1]},13">Swipe</button>
             </div>
           </div>`
         );
@@ -645,7 +817,7 @@
           interactive: false,
           icon: L.divIcon({
             className: "map-poly-label",
-            html: `<span style="background:rgba(15,23,32,0.82);color:#fff;padding:1px 5px;border-radius:3px;font:700 10px 'JetBrains Mono',monospace;white-space:nowrap;border:1px solid rgba(255,255,255,0.45)">${escapeHtml(c.singkatan || truncate(c.nama, 6))}</span>`,
+            html: `<span style="background:${yrSt.isIllegalVisual ? "rgba(185,28,28,0.9)" : "rgba(15,23,32,0.82)"};color:#fff;padding:1px 5px;border-radius:3px;font:700 10px 'JetBrains Mono',monospace;white-space:nowrap;border:1px solid rgba(255,255,255,0.5)">${escapeHtml(c.singkatan || truncate(c.nama, 6))}${yrSt.code === "pra_izin" ? " !" : ""}</span>`,
             iconSize: [0, 0]
           })
         }).addTo(grpLabels);
@@ -654,6 +826,7 @@
 
     // Illegal / Outside-IUP / Satellite Watch Zones
     for (const z of state.illegalZones) {
+      if (state.classFilter === "tidak_ilegal" || state.classFilter === "evaluasi") continue;
       const zm = zoneBadgeMeta(z);
       const targetGrp = z.jenisKasus === "verifikasi_satelit" ? grpPantau : grpIlegal;
       if (!Array.isArray(z.polygon) || z.polygon.length < 3) continue;
@@ -984,19 +1157,38 @@
     if (!head || !body) return;
 
     if (state.attrTab === "iup") {
-      head.innerHTML = `<tr><th>Nama Perusahaan</th><th>Status</th><th>Kecamatan</th><th>Nomor SK / Pencabutan</th><th>Luas (Ha)</th><th>Aksi</th></tr>`;
+      head.innerHTML = `<tr><th>Nama Perusahaan</th><th>Status (Thn ${state.timelineYear})</th><th>Terbit / Cabut</th><th>Kecamatan</th><th>Nomor SK / Pencabutan</th><th>Luas (Ha)</th><th>Aksi</th></tr>`;
       body.innerHTML = state.companies
         .map((c) => {
-          const bm = badgeMeta(c);
+          const yrSt = getCompanyStatusForYear(c, state.timelineYear);
           const sk = c.daftarIup?.[0]?.nomorSk || "-";
+          const preYr = c.cekTahunPra || Math.max(2016, (Number(c.tahunTerbitIup) || 2018) - 1);
           return `
             <tr data-focus-company="${escapeHtml(c.id)}">
               <td><strong>${escapeHtml(c.nama)}</strong></td>
-              <td><span class="badge ${bm.cls}">${escapeHtml(bm.label)}</span></td>
+              <td><span class="badge ${yrSt.cls}">${escapeHtml(yrSt.label)}</span></td>
+              <td class="mono-val">${escapeHtml(c.tahunTerbitIup || "-")}${c.tahunCabut ? ` / ${c.tahunCabut}` : ""}</td>
               <td>${escapeHtml(c.kecamatan)}</td>
-              <td class="mono-val">${escapeHtml(truncate(sk, 40))}</td>
+              <td class="mono-val">${escapeHtml(truncate(sk, 36))}</td>
               <td class="mono-val">${formatHa(c.totalLuasHa)}</td>
-              <td><button type="button" class="btn-esdm-outline btn-xs" data-open-detail="${escapeHtml(c.id)}">Detail</button></td>
+              <td><button type="button" class="btn-esdm-danger btn-xs" data-check-pre="${escapeHtml(c.id)},${preYr}">Cek ${preYr}</button></td>
+            </tr>`;
+        })
+        .join("");
+    } else if (state.attrTab === "praizin") {
+      head.innerHTML = `<tr><th>Nama Perusahaan</th><th>Thn Terbit SK</th><th>Thn Cabut</th><th>Status Saat Ini (${state.timelineYear})</th><th>Panduan Cek Pembukaan Lahan Sebelum Izin</th><th>Aksi</th></tr>`;
+      body.innerHTML = state.companies
+        .map((c) => {
+          const yrSt = getCompanyStatusForYear(c, state.timelineYear);
+          const preYr = c.cekTahunPra || Math.max(2016, (Number(c.tahunTerbitIup) || 2018) - 1);
+          return `
+            <tr data-check-pre="${escapeHtml(c.id)},${preYr}">
+              <td><strong>${escapeHtml(c.nama)}</strong></td>
+              <td class="mono-val">${escapeHtml(c.tahunTerbitIup || "-")}</td>
+              <td class="mono-val">${c.tahunCabut ? `<span style="color:#dc2626;font-weight:700">${c.tahunCabut}</span>` : "—"}</td>
+              <td><span class="badge ${yrSt.cls}">${escapeHtml(yrSt.label)}</span></td>
+              <td>${escapeHtml(c.catatanTimeline || "-")}</td>
+              <td><button type="button" class="btn-esdm-primary btn-xs" data-check-pre="${escapeHtml(c.id)},${preYr}">Lompat Thn ${preYr}</button></td>
             </tr>`;
         })
         .join("");
@@ -1083,6 +1275,7 @@
           .slice(0, 2)
           .map((p) => `<div>• <strong>${escapeHtml(p.nama)}</strong>${p.porsi != null ? ` (${nf.format(p.porsi)}%)` : ""}</div>`)
           .join("");
+        const preYr = c.cekTahunPra || Math.max(2016, (Number(c.tahunTerbitIup) || 2018) - 1);
         return `
           <tr>
             <td>
@@ -1095,6 +1288,10 @@
               </div>
             </td>
             <td><span class="badge ${bm.cls}">${escapeHtml(bm.label)}</span><div class="co-sub" style="margin-top:3px">${escapeHtml(truncate(c.statusCnc, 34))}</div></td>
+            <td class="mono-val" style="white-space:nowrap">
+              <div><strong>Terbit:</strong> ${escapeHtml(c.tahunTerbitIup || "-")}</div>
+              ${c.tahunCabut ? `<div style="color:#dc2626"><strong>Cabut:</strong> ${c.tahunCabut}</div>` : `<div class="co-sub">Aktif / Cek MODI</div>`}
+            </td>
             <td><strong>${escapeHtml(c.kecamatan)}</strong><div class="co-sub">${escapeHtml(truncate(c.lokasiLengkap, 46))}</div></td>
             <td>${iupsHtml}</td>
             <td class="num-col"><strong>${formatHa(c.totalLuasHa)}</strong></td>
@@ -1102,6 +1299,7 @@
             <td>
               <div class="action-stack">
                 <button class="btn-esdm-primary btn-xs" type="button" data-open-detail="${escapeHtml(c.id)}">Denah &amp; Detail</button>
+                <button class="btn-esdm-danger btn-xs" type="button" data-check-pre="${escapeHtml(c.id)},${preYr}">Cek Thn ${preYr}</button>
                 <button class="btn-esdm-outline btn-xs" type="button" data-focus-company="${escapeHtml(c.id)}">Lihat Peta</button>
               </div>
             </td>
@@ -1599,15 +1797,35 @@
     });
     document.getElementById("btnReopenDock").addEventListener("click", () => openSideTab("layers"));
 
-    // Quick summary chips on map
-    document.querySelectorAll("[data-quick-status]").forEach((btn) => {
+    // Quick Classification Filter Chips on map top-center
+    document.querySelectorAll("[data-class-filter]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        state.sideFilter = btn.dataset.quickStatus;
-        document.querySelectorAll("[data-side-filter]").forEach((p) => p.classList.toggle("active", p.dataset.sideFilter === state.sideFilter));
-        renderSideIndexList();
-        openSideTab("list");
+        state.classFilter = btn.dataset.classFilter;
+        document.querySelectorAll("[data-class-filter]").forEach((b) => b.classList.toggle("active", b === btn));
+        renderMainMapLayers();
+        showToast(`Filter tampilan peta: ${btn.textContent.trim()}`);
       });
     });
+
+    // Strict Classification Green Toggle Switch
+    document.getElementById("chkStrictClassify")?.addEventListener("change", (e) => {
+      state.strictClassify = e.target.checked;
+      renderMainMapLayers();
+      showToast(state.strictClassify ? "Mode Klasifikasi Tegas aktif (Hijau/Biru vs Merah)" : "Mode warna per perusahaan aktif");
+    });
+
+    // Timeline Slider (2016-2026)
+    document.getElementById("timelineSlider")?.addEventListener("input", (e) => {
+      setTimelineYear(Number(e.target.value));
+    });
+    document.querySelectorAll("[data-tl-year]").forEach((btn) => {
+      btn.addEventListener("click", () => setTimelineYear(Number(btn.dataset.tlYear)));
+    });
+    document.getElementById("chkTimelineSyncBasemap")?.addEventListener("change", (e) => {
+      state.timelineSyncBasemap = e.target.checked;
+      if (state.timelineSyncBasemap) setTimelineYear(state.timelineYear);
+    });
+    document.getElementById("btnTimelinePlay")?.addEventListener("click", toggleTimelinePlay);
 
     // Side index filters
     document.querySelectorAll("[data-side-filter]").forEach((btn) => {
@@ -1697,8 +1915,11 @@
     // Bottom Attribute Drawer
     document.getElementById("btnToggleAttrDrawer").addEventListener("click", () => {
       const drawer = document.getElementById("attrDrawer");
+      const stage = document.querySelector(".gis-stage");
       drawer.classList.toggle("collapsed");
-      document.getElementById("attrDrawerIcon").innerHTML = drawer.classList.contains("collapsed") ? "&#9650;" : "&#9660;";
+      const isOpen = !drawer.classList.contains("collapsed");
+      stage?.classList.toggle("attr-drawer-open", isOpen);
+      document.getElementById("attrDrawerIcon").innerHTML = isOpen ? "&#9660;" : "&#9650;";
     });
     document.querySelectorAll("[data-attr-tab]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -1976,6 +2197,16 @@
         openFindingModal(la, ln);
         return;
       }
+      const checkPre = e.target.closest("[data-check-pre]");
+      if (checkPre) {
+        e.stopPropagation();
+        const [cid, yr] = checkPre.dataset.checkPre.split(",");
+        switchPortalTab("gis");
+        setTimelineYear(Number(yr) || 2018);
+        setTimeout(() => focusCompanyOnMap(cid), 150);
+        showToast(`Timeline diarahkan ke Tahun ${yr} untuk cek bukaan lahan sebelum/pasca izin.`);
+        return;
+      }
       const delF = e.target.closest("[data-del-finding]");
       if (delF) {
         state.findings = state.findings.filter((x) => x.id !== delF.dataset.delFinding);
@@ -2005,6 +2236,7 @@
   document.addEventListener("DOMContentLoaded", () => {
     initData();
     initMainMap();
+    updateTimelineStats();
     renderSideIndexList();
     renderAttrDrawerTable();
     renderIllegalCases();

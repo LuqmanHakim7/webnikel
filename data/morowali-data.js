@@ -73,10 +73,10 @@ window.MOROWALI_META = {
   panduanSatelit: [
     {
       langkah: "01",
-      judul: "Bandingkan Citra Sebelum & Sesudah",
+      judul: "Putar Timeline Tahun (2016–2025 vs Terbaru)",
       deskripsi:
-        "Buka tab 'Cek Satelit & Lahan' lalu geser slider perbandingan antara Sentinel-2 (2020) dan citra terbaru (Sentinel-2 2024 / Esri World Imagery). Area tambang nikel baru tampak sebagai warna cokelat kemerahan / tanah laterit gundul yang sebelumnya hijau hutan lebat.",
-      indikator: "Ciri visual: bukaan berteras, jalan hauling berkelok, kolam sedimentasi, & tumpukan ore di pesisir (jetty)."
+        "Gunakan slider Timeline Tahun di bagian bawah Peta GIS atau pembanding Before/After (Swipe) di tab 'Cek Satelit'. Periksa apakah pada tahun-tahun SEBELUM izin IUP terbit sudah tampak pembukaan lahan cokelat kemerahan/laterit di citra Sentinel-2.",
+      indikator: "Ciri visual bukaan tambang: lereng berteras, tanah merah gundul, jalan hauling berkelok, kolam sedimen, & jetty."
     },
     {
       langkah: "02",
@@ -157,6 +157,10 @@ window.MOROWALI_COMPANIES = [
     statusTag: "iupk",
     kategoriHukum: "resmi",
     statusCnc: "Resmi / IUPK Nasional",
+    tahunTerbitIup: 1968,
+    tahunCabut: null,
+    cekTahunPra: 2016,
+    catatanTimeline: "Berawal dari Kontrak Karya 1968; diperpanjang menjadi IUPK pada 3 Mei 2024.",
     totalLuasHa: 22699,
     center: [-2.765, 122.025],
     daftarIup: [
@@ -211,6 +215,10 @@ window.MOROWALI_COMPANIES = [
     statusTag: "aktif",
     kategoriHukum: "resmi",
     statusCnc: "Resmi / Pemasok Utama IMIP",
+    tahunTerbitIup: 2010,
+    tahunCabut: null,
+    cekTahunPra: 2016,
+    catatanTimeline: "SK IUP OP terbit Juni 2010 (sudah memiliki izin sebelum citra Sentinel-2 2016).",
     totalLuasHa: 20765,
     center: [-2.852, 122.078],
     daftarIup: [
@@ -264,6 +272,10 @@ window.MOROWALI_COMPANIES = [
     statusTag: "aktif",
     kategoriHukum: "resmi",
     statusCnc: "Resmi / Aktif (CnC)",
+    tahunTerbitIup: 2011,
+    tahunCabut: null,
+    cekTahunPra: 2016,
+    catatanTimeline: "SK IUP OP terbit Juni 2011; penciutan wilayah tahun 2020.",
     totalLuasHa: 5983,
     center: [-2.952, 122.198],
     daftarIup: [
@@ -314,6 +326,10 @@ window.MOROWALI_COMPANIES = [
     statusTag: "aktif",
     kategoriHukum: "resmi",
     statusCnc: "Resmi / Aktif (SK Gubernur Sulteng)",
+    tahunTerbitIup: 2018,
+    tahunCabut: null,
+    cekTahunPra: 2017,
+    catatanTimeline: "SK IUP OP terbit 15 Mei 2018. Cek citra 2016–2017 vs 2019+ untuk memeriksa bukaan lahan sebelum SK terbit.",
     totalLuasHa: 3339.2,
     center: [-2.778, 122.104],
     daftarIup: [
@@ -366,6 +382,10 @@ window.MOROWALI_COMPANIES = [
     statusTag: "aktif",
     kategoriHukum: "resmi",
     statusCnc: "Resmi / Tercatat CnC (Arsip Morowali)",
+    tahunTerbitIup: 2010,
+    tahunCabut: null,
+    cekTahunPra: 2016,
+    catatanTimeline: "SK IUP OP terbit April 2010 (pra-pemekaran Morowali Utara 2013).",
     totalLuasHa: 3050,
     center: [-2.605, 121.915],
     daftarIup: [
@@ -414,6 +434,10 @@ window.MOROWALI_COMPANIES = [
     statusTag: "aktif",
     kategoriHukum: "resmi",
     statusCnc: "Resmi / Arsip DESDM & WIUP",
+    tahunTerbitIup: 2009,
+    tahunCabut: null,
+    cekTahunPra: 2016,
+    catatanTimeline: "SK IUP OP awal terbit Mei 2009 (termasuk IUP nikel tertua di Bungku Pesisir).",
     totalLuasHa: 1301,
     center: [-3.012, 122.192],
     daftarIup: [
@@ -463,6 +487,10 @@ window.MOROWALI_COMPANIES = [
     statusTag: "aktif",
     kategoriHukum: "resmi",
     statusCnc: "Resmi / CnC & Penyelarasan PMDN 2022",
+    tahunTerbitIup: 2012,
+    tahunCabut: null,
+    cekTahunPra: 2016,
+    catatanTimeline: "SK awal 2012; konsolidasi izin PMDN tahun 2022.",
     totalLuasHa: 775,
     center: [-2.796, 122.092],
     daftarIup: [
@@ -529,6 +557,10 @@ window.MOROWALI_COMPANIES = [
     statusTag: "aktif",
     kategoriHukum: "resmi",
     statusCnc: "Resmi / SK DPMPTSP Sulteng",
+    tahunTerbitIup: 2018,
+    tahunCabut: null,
+    cekTahunPra: 2017,
+    catatanTimeline: "SK IUP OP DPMPTSP terbit 2018. Cek citra 2016–2017 vs 2019+ untuk memeriksa bukaan lahan pra-SK.",
     totalLuasHa: 608,
     center: [-2.858, 122.155],
     daftarIup: [
@@ -576,6 +608,10 @@ window.MOROWALI_COMPANIES = [
     statusTag: "aktif",
     kategoriHukum: "resmi",
     statusCnc: "Resmi / Emiten Publik BEI",
+    tahunTerbitIup: 2012,
+    tahunCabut: null,
+    cekTahunPra: 2016,
+    catatanTimeline: "SK IUP OP terbit Februari 2012 (Bupati Morowali).",
     totalLuasHa: 198,
     center: [-3.029, 122.248],
     daftarIup: [
@@ -625,6 +661,10 @@ window.MOROWALI_COMPANIES = [
     statusTag: "aktif",
     kategoriHukum: "resmi",
     statusCnc: "Resmi / CnC (Area APL)",
+    tahunTerbitIup: 2014,
+    tahunCabut: null,
+    cekTahunPra: 2016,
+    catatanTimeline: "SK IUP OP tercatat tahun 2014 di area APL Bungku Tengah.",
     totalLuasHa: 154,
     center: [-2.558, 121.958],
     daftarIup: [
@@ -676,6 +716,10 @@ window.MOROWALI_COMPANIES = [
     statusTag: "evaluasi",
     kategoriHukum: "evaluasi",
     statusCnc: "Tercatat CnC · Penertiban Kawasan Hutan (2025)",
+    tahunTerbitIup: 2016,
+    tahunCabut: null,
+    cekTahunPra: 2016,
+    catatanTimeline: "SK Gubernur terbit 2016 (eks SK 2012). Masuk verifikasi Satgas PKH 2025 terkait kawasan hutan tanpa PPKH.",
     totalLuasHa: 4187,
     center: [-2.742, 122.058],
     daftarIup: [
@@ -724,6 +768,10 @@ window.MOROWALI_COMPANIES = [
     statusTag: "evaluasi",
     kategoriHukum: "evaluasi",
     statusCnc: "Tercatat Evaluasi / Penghentian Sementara",
+    tahunTerbitIup: 2018,
+    tahunCabut: null,
+    cekTahunPra: 2017,
+    catatanTimeline: "Nomor/tahun SK belum terbuka penuh — cek tahun terbit pasti di MODI ESDM dan bandingkan citra 2016–2025.",
     totalLuasHa: 3147,
     center: [-2.912, 122.105],
     daftarIup: [
@@ -772,6 +820,10 @@ window.MOROWALI_COMPANIES = [
     statusTag: "evaluasi",
     kategoriHukum: "evaluasi",
     statusCnc: "Tercatat IUP Resmi · 62,15 ha Disegel Satgas PKH (Nov 2025)",
+    tahunTerbitIup: 2011,
+    tahunCabut: null,
+    cekTahunPra: 2024,
+    catatanTimeline: "SK IUP OP terbit Okt 2011. Bandingkan citra 2020–2025 di selatan blok Laroenai (zona 15,94 ha luar IUP disegel Satgas PKH Nov 2025).",
     totalLuasHa: 1963,
     center: [-3.048, 122.238],
     daftarIup: [
@@ -820,6 +872,10 @@ window.MOROWALI_COMPANIES = [
     statusTag: "evaluasi",
     kategoriHukum: "evaluasi",
     statusCnc: "Aktif · Catatan Pengawasan DAS",
+    tahunTerbitIup: 2022,
+    tahunCabut: null,
+    cekTahunPra: 2021,
+    catatanTimeline: "SK PMDN terbit 2 Februari 2022. Geser timeline ke 2019–2021 vs 2022–2025 untuk memeriksa secara visual apakah bukaan lahan sudah tampak sebelum SK PMDN terbit.",
     totalLuasHa: 1102,
     center: [-2.785, 122.142],
     daftarIup: [
@@ -869,6 +925,10 @@ window.MOROWALI_COMPANIES = [
     statusTag: "evaluasi",
     kategoriHukum: "evaluasi",
     statusCnc: "Tercatat CnC · Kawasan HPT",
+    tahunTerbitIup: 2018,
+    tahunCabut: null,
+    cekTahunPra: 2017,
+    catatanTimeline: "SK DPMPTSP terbit 2018. Cek citra 2016–2017 vs 2019+ untuk melihat kronologi pembukaan lahan di kawasan HPT Torete.",
     totalLuasHa: 688,
     center: [-3.012, 122.242],
     daftarIup: [
@@ -916,6 +976,10 @@ window.MOROWALI_COMPANIES = [
     statusTag: "evaluasi",
     kategoriHukum: "evaluasi",
     statusCnc: "Perlu Verifikasi Hukum & PTUN",
+    tahunTerbitIup: 2012,
+    tahunCabut: null,
+    cekTahunPra: 2016,
+    catatanTimeline: "SK DESDM terbit September 2012; tercatat riwayat sengketa/tumpang tindih lahan.",
     totalLuasHa: 507,
     center: [-2.685, 121.995],
     daftarIup: [
@@ -963,6 +1027,10 @@ window.MOROWALI_COMPANIES = [
     statusTag: "evaluasi",
     kategoriHukum: "evaluasi",
     statusCnc: "Tercatat IUP Resmi · 9 Truk Kontraktor Diamankan (Nov 2025)",
+    tahunTerbitIup: 2013,
+    tahunCabut: null,
+    cekTahunPra: 2023,
+    catatanTimeline: "SK DESDM terbit November 2013; cek aktivitas perluasan di pesisir/HPT sekitar 2023–2025 (operasi Gakkum Nov 2025).",
     totalLuasHa: 199,
     center: [-3.046, 122.275],
     daftarIup: [
@@ -1011,6 +1079,10 @@ window.MOROWALI_COMPANIES = [
     statusTag: "evaluasi",
     kategoriHukum: "evaluasi",
     statusCnc: "Tercatat IUP s.d. Sep 2026 · Penyidikan Apr 2026",
+    tahunTerbitIup: 2016,
+    tahunCabut: null,
+    cekTahunPra: 2023,
+    catatanTimeline: "SK terbit 2016 (s.d. 15 Sep 2026). Bandingkan citra 2020–2025 di Blok Korololama terkait penyidikan dugaan operasi tanpa RKAB.",
     totalLuasHa: 190,
     center: [-2.012, 121.345],
     daftarIup: [
@@ -1058,6 +1130,10 @@ window.MOROWALI_COMPANIES = [
     statusTag: "evaluasi",
     kategoriHukum: "evaluasi",
     statusCnc: "Tercatat Arsip · Sorotan BKSDA & JATAM",
+    tahunTerbitIup: 2014,
+    tahunCabut: null,
+    cekTahunPra: 2018,
+    catatanTimeline: "Cek citra 2016–2025 di koridor batas Cagar Alam Morowali untuk melihat perubahan tutupan lahan & jetty (verifikasi SK di MODI).",
     totalLuasHa: 145,
     center: [-1.968, 121.425],
     daftarIup: [
@@ -1109,6 +1185,10 @@ window.MOROWALI_COMPANIES = [
     statusTag: "dicabut",
     kategoriHukum: "dicabut",
     statusCnc: "Dicabut SK BKPM 20220218-01-90672",
+    tahunTerbitIup: 2012,
+    tahunCabut: 2022,
+    cekTahunPra: 2023,
+    catatanTimeline: "IUP terbit Feb 2012 & DICABUT 18 Feb 2022. Geser timeline ke 2022–2025: bila muncul bukaan baru pasca-pencabutan tanpa reaktivasi = ILEGAL.",
     totalLuasHa: 23000,
     center: [-2.635, 121.845],
     daftarIup: [
@@ -1157,6 +1237,10 @@ window.MOROWALI_COMPANIES = [
     statusTag: "dicabut",
     kategoriHukum: "dicabut",
     statusCnc: "Dicabut SK BKPM 20220218-01-51510",
+    tahunTerbitIup: 2011,
+    tahunCabut: 2022,
+    cekTahunPra: 2023,
+    catatanTimeline: "IUP terbit Mei 2011 & DICABUT 18 Feb 2022. Pantau citra 2022–2025 untuk memastikan tidak ada penambangan ilegal pasca-pencabutan.",
     totalLuasHa: 6829,
     center: [-2.248, 121.622],
     daftarIup: [
@@ -1205,6 +1289,10 @@ window.MOROWALI_COMPANIES = [
     statusTag: "dicabut",
     kategoriHukum: "dicabut",
     statusCnc: "Dicabut SK BKPM 20220218-01-57864",
+    tahunTerbitIup: 2014,
+    tahunCabut: 2022,
+    cekTahunPra: 2023,
+    catatanTimeline: "IUP terbit Nov 2014 & DICABUT 18 Feb 2022. Pantau citra 2022–2025 terhadap indikasi aktivitas ilegal pasca-pencabutan.",
     totalLuasHa: 4871,
     center: [-2.825, 121.975],
     daftarIup: [
@@ -1252,6 +1340,10 @@ window.MOROWALI_COMPANIES = [
     statusTag: "dicabut",
     kategoriHukum: "dicabut",
     statusCnc: "Dicabut SK BKPM 20220218-01-46128",
+    tahunTerbitIup: 2012,
+    tahunCabut: 2022,
+    cekTahunPra: 2023,
+    catatanTimeline: "IUP terbit Okt 2012 & DICABUT 18 Feb 2022. Pantau citra 2022–2025 untuk melihat ada/tidaknya aktivitas pasca-pencabutan.",
     totalLuasHa: 1444,
     center: [-2.658, 121.985],
     daftarIup: [
@@ -1282,6 +1374,57 @@ window.MOROWALI_COMPANIES = [
     catatan: "Cek kemungkinan pengajuan ulang atau reaktivasi di MODI ESDM.",
     sumber: ["SK Pencabutan BKPM 20220218-01-46128", "MetroSulteng", "TUKSTersus"],
     modiQuery: "Sulawesi Resources"
+  },
+  {
+    id: "latanindo-mining",
+    nama: "PT Latanindo Mining",
+    subJudul: "IUP DICABUT (18 Feb 2022 · Morowali Utara)",
+    singkatan: "LTM",
+    warna: "#475569",
+    kecamatan: "Petasia (Morut)",
+    kecamatanList: ["Petasia (Morut)"],
+    lokasiLengkap: "Kab. Morowali Utara (eks pemekaran Kab. Morowali), Sulawesi Tengah",
+    kantorPusat: "Swasta Nasional (PT)",
+    komoditas: "Nikel",
+    jenisIzin: "IUP OP (Dicabut)",
+    statusOperasi: "IUP DICABUT — Tidak Berlaku",
+    statusTag: "dicabut",
+    kategoriHukum: "dicabut",
+    statusCnc: "Dicabut SK BKPM 20220218-01-11443",
+    tahunTerbitIup: 2012,
+    tahunCabut: 2022,
+    cekTahunPra: 2023,
+    catatanTimeline: "DICABUT 18 Feb 2022 (SK BKPM 20220218-01-11443). Pantau citra 2022–2025 terhadap indikasi aktivitas ilegal pasca-pencabutan.",
+    totalLuasHa: 1305,
+    center: [-2.065, 121.395],
+    daftarIup: [
+      {
+        blok: "Blok Eks Konsesi Latanindo (Morut)",
+        nomorSk: "SK Pencabutan BKPM: 20220218-01-11443",
+        kodeWiup: "Wilayah pemekaran Morowali Utara",
+        tahap: "DICABUT (18 Feb 2022)",
+        penerbit: "BKPM atas nama Menteri ESDM",
+        luasHa: 1305,
+        masaBerlaku: "DICABUT 18 Februari 2022",
+        letak: "Kab. Morowali Utara (jangkar wilayah ilustratif)",
+        kawasan: "Eks wilayah izin — dilarang menambang tanpa izin baru",
+        polygon: [
+          [-2.052, 121.382],
+          [-2.053, 121.409],
+          [-2.078, 121.408],
+          [-2.077, 121.381]
+        ]
+      }
+    ],
+    kepemilikanPublik: false,
+    labelKepemilikan: "Tertutup / Tidak Aktif",
+    pemilik: [
+      { nama: "Perseroan Swasta Nasional (Tertutup)", porsi: null, peran: "Verifikasi riwayat via AHU Kemenkumham" }
+    ],
+    catatanManajemen: "Masuk daftar gelombang pencabutan IUP nikel BKPM/ESDM tanggal 18 Februari 2022 di wilayah pemekaran Kabupaten Morowali Utara.",
+    catatan: "Cek kemungkinan status keberatan/reaktivasi terbaru di MODI ESDM.",
+    sumber: ["SK Pencabutan BKPM 20220218-01-11443 (18 Feb 2022)", "Arsip ESDM/BKPM"],
+    modiQuery: "Latanindo Mining"
   }
 ];
 

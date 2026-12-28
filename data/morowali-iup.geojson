@@ -207,6 +207,24 @@
     {
       "type": "Feature",
       "properties": {
+        "company_id": "latanindo-mining",
+        "kategori": "DICABUT",
+        "nama_perusahaan": "PT Latanindo Mining",
+        "blok": "Blok Eks Konsesi Latanindo (Morut)",
+        "nomor_sk": "SK Cabut: 20220218-01-11443",
+        "kecamatan": "Petasia (Morut)",
+        "luas_ha": 1305,
+        "status": "IUP DICABUT (18 Feb 2022)",
+        "tipe_geometri": "Sketsa Ilustratif"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[121.382, -2.052], [121.409, -2.053], [121.408, -2.078], [121.381, -2.077], [121.382, -2.052]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
         "zone_id": "ilegal-bmu-luar-iup",
         "kategori": "ILEGAL_LUAR_IUP",
         "nama_perusahaan": "Bukaan Tambang Luar IUP & Tanpa PPKH (Kasus PT BMU)",
