@@ -16,7 +16,8 @@
 
   const GROUP_MAP = Object.fromEntries(REF.COMMODITY_GROUPS.map((g) => [g.code, g]));
   const REGENCY_MAP = Object.fromEntries(REF.REGENCIES.map((r) => [r.name, r]));
-  const DEFAULT_VIEW = { center: [-2.55, 121.85], zoom: 7 };
+  const DEFAULT_VIEW = { center: [-2.8351187, 122.1078075], zoom: 15 };
+  const REGION_VIEW = { center: [-2.65, 121.85], zoom: 7 };
 
   const STATE = {
     activeView: "dashboard",
@@ -36,21 +37,13 @@
     permPage: 1,
     pageSize: 20,
     map: null,
-    basemaps: {},
-    activeBasemap: "osm",
+    _mapInitPromise: null,
+    _pendingView: null,
+    mapsConfig: null,
+    activeBasemap: "hybrid",
     inspectMode: false,
-    layers: {
-      admin: null,
-      wiupOfficial: null,
-      ppkhOfficial: null,
-      esdmCluster: null,
-      facilities: null,
-      enforcements: null,
-      observations: null,
-      energy: null,
-      gradeE: null,
-      inspectPin: null
-    },
+    communityLandGeoJSON: null,
+    detailRegistry: new Map(),
     satMap: null,
     satLeftLayer: null,
     satRightLayer: null
@@ -233,7 +226,7 @@
         }
       }
       for (const w of STATE.wiupData?.records || []) {
-        if (`${w.companyName} ${w.permitNumber} ${w.wiupCode || ""} ${w.commodity} ${w.regency}`.toLowerCase().includes(q)) {
+        if (`${w.companyName} ${w.permitNumber} ${w.wiupCode || ""} ${w.commodity} ${w.rawCommodity || ""} ${w.regency}`.toLowerCase().includes(q)) {
           hits.push({ type: "wiup", title: w.companyName, sub: `WIUP Resmi • ${w.commodity} • ${w.regency}`, badge: "WIUP Grade A", data: w });
           if (hits.length >= 10) break;
         }
@@ -270,15 +263,15 @@
               $("lyr-wiup-official").checked = true;
               renderMapLayers();
               setTimeout(() => {
-                if (h.data.center) STATE.map.setView(h.data.center, 11);
+                if (h.data.center) mapSetView(h.data.center[0], h.data.center[1], 13);
                 openDetailPanel(buildWiupOfficialDetail(h.data));
-              }, 150);
+              }, 160);
             } else if (h.type === "esdm") {
               switchView("map");
               setTimeout(() => {
-                STATE.map.setView([h.data.lat, h.data.lng], 12);
+                mapSetView(h.data.lat, h.data.lng, 13);
                 openDetailPanel(buildEsdmDetail(h.data));
-              }, 150);
+              }, 160);
             }
           });
         });
@@ -615,79 +608,138 @@
   }
 
   // ===========================================================================
-  // VIEW 2: PETA TAMBANG INTERAKTIF
+  // VIEW 2: PETA TAMBANG INTERAKTIF (DUAL-ENGINE GOOGLE MAPS HYBRID & ESRI HYBRID)
   // ===========================================================================
-  function createBasemaps() {
+  function mapSetView(lat, lng, zoom) {
+    if (STATE.map) {
+      STATE.map.setView(lat, lng, zoom);
+    } else {
+      STATE._pendingView = { lat, lng, zoom };
+    }
+  }
+
+  function syncBasemapButtons(typeKey) {
+    STATE.activeBasemap = typeKey;
+    document.querySelectorAll(".basemap-btn, .map-type-pill-btn").forEach((b) => {
+      b.classList.toggle("active", b.dataset.basemap === typeKey);
+    });
+  }
+
+  function registerDetailSpec(key, specBuilder) {
+    STATE.detailRegistry.set(key, specBuilder);
+    return key;
+  }
+
+  window.__openMapDetail = (key) => {
+    const fn = STATE.detailRegistry.get(key);
+    if (typeof fn === "function") openDetailPanel(fn());
+  };
+
+  function statusIzinTextPlain(st) {
+    const map = {
+      tercatat_aktif_pada_snapshot_ksp_2022: "Aktif (Snapshot KSP 2022)",
+      masa_berlaku_terlampaui_pada_snapshot_ksp: "Masa Berlaku KSP Terlampaui (Cek MODI)",
+      berlaku: "Berlaku",
+      dicabut: "Dicabut",
+      dalam_proses: "Dalam Proses / Perlu Verifikasi",
+      tidak_diketahui: "Belum Tercatat"
+    };
+    return map[st] || st || "—";
+  }
+
+  function buildCommunityLandDetail(feat) {
+    const p = feat?.properties || {};
+    const name = p.nama || p.name || p.pemilik || p.owner || "Bidang Lahan Warga";
     return {
-      osm: L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; OpenStreetMap" }),
-      topo: L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", { maxZoom: 17, attribution: "&copy; OpenTopoMap" }),
-      esri: L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 18, attribution: "&copy; Esri" }),
-      s2_2025: L.tileLayer("https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2025_3857/default/g/{z}/{y}/{x}.jpg", { maxZoom: 15, attribution: "EOX Sentinel-2 2025" }),
-      gibs: L.tileLayer("https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/default/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg", { maxZoom: 9, attribution: "NASA GIBS" })
+      title: name,
+      badges: ['<span class="badge badge-ok">LAHAN WARGA (DATA LAYER TERPISAH)</span>', '<span class="badge badge-neutral">Non-Konsesi WIUP</span>'],
+      html: `
+        <div class="detail-box" style="background:#f0fdf4;border-color:#86efac;color:#14532d;">
+          <strong>Pemisahan Layer Resmi:</strong> Bidang ini berada pada <em>Data Layer Lahan Warga</em> tersendiri (warna hijau transparan) dan <strong>tidak pernah digabungkan</strong> ke dalam poligon konsesi resmi WIUP pemerintah.
+        </div>
+        <dl class="detail-kv">
+          <dt>Nama / Pemilik</dt><dd><strong>${esc(name)}</strong></dd>
+          <dt>Nomor Bidang / SKT</dt><dd class="mono">${esc(p.nomor || p.skt || p.nib || p.id || "Sesuai berkas unggahan")}</dd>
+          <dt>Penggunaan Lahan</dt><dd>${esc(p.penggunaan || p.komoditas || p.jenis || "Lahan Masyarakat / Pertanian / Pemukiman")}</dd>
+          <dt>Luas (bila tercatat)</dt><dd>${p.luas_ha || p.luas ? `${esc(p.luas_ha || p.luas)} ha` : "Hitung sesuai dokumen bidang"}</dd>
+          <dt>Keterangan</dt><dd>${esc(p.keterangan || p.catatan || "Diunggah pengguna sebagai layer pembanding lokal.")}</dd>
+        </dl>`
     };
   }
 
   function ensureMainMap() {
-    if (STATE.map) return;
-    STATE.map = L.map("main-map", { center: DEFAULT_VIEW.center, zoom: DEFAULT_VIEW.zoom, zoomControl: true });
-    L.control.scale({ imperial: false, position: "bottomright" }).addTo(STATE.map);
+    if (STATE.map) return Promise.resolve(STATE.map);
+    if (STATE._mapInitPromise) return STATE._mapInitPromise;
 
-    STATE.basemaps = createBasemaps();
-    STATE.basemaps.osm.addTo(STATE.map);
-
-    STATE.layers.admin = L.layerGroup().addTo(STATE.map);
-    STATE.layers.wiupOfficial = L.layerGroup().addTo(STATE.map);
-    STATE.layers.ppkhOfficial = L.layerGroup().addTo(STATE.map);
-    STATE.layers.esdmCluster = L.markerClusterGroup({ chunkedLoading: true, maxClusterRadius: 42, spiderfyOnMaxZoom: true }).addTo(STATE.map);
-    STATE.layers.facilities = L.layerGroup().addTo(STATE.map);
-    STATE.layers.enforcements = L.layerGroup().addTo(STATE.map);
-    STATE.layers.observations = L.layerGroup().addTo(STATE.map);
-    STATE.layers.energy = L.layerGroup();
-    STATE.layers.gradeE = L.layerGroup();
-    STATE.layers.inspectPin = L.layerGroup().addTo(STATE.map);
-
-    STATE.map.on("mousemove", (e) => {
-      if ($("map-cursor-coords")) {
-        $("map-cursor-coords").textContent = `Lat: ${e.latlng.lat.toFixed(5)}, Lng: ${e.latlng.lng.toFixed(5)} • EPSG:4326 (WGS84)`;
+    const callbacks = {
+      isInspectMode: () => STATE.inspectMode,
+      onMouseMove: (lat, lng) => {
+        if ($("map-cursor-coords")) {
+          const z = STATE.map ? Math.round(STATE.map.getZoom()) : DEFAULT_VIEW.zoom;
+          $("map-cursor-coords").textContent = `Lat: ${lat.toFixed(5)}, Lng: ${lng.toFixed(5)} • Zoom ${z} • EPSG:4326 (WGS84)`;
+        }
+      },
+      onMapClick: (lat, lng) => {
+        if (STATE.inspectMode) inspectCoordinate(lat, lng);
+      },
+      onMapTypeChange: (typeKey) => {
+        syncBasemapButtons(typeKey);
+      },
+      onAuthFallback: () => {
+        showToast("API Key Google Maps tidak valid — otomatis beralih ke Hybrid Satelit Publik.");
+        STATE.map = window.GISMapEngine.createLeafletAdapter("main-map", callbacks);
+        syncBasemapButtons("hybrid");
+        updateMapEngineStatus();
+        renderAdminLayer();
+        renderMapLayers();
       }
-    });
-    STATE.map.on("click", (e) => {
-      if (STATE.inspectMode) inspectCoordinate(e.latlng.lat, e.latlng.lng);
+    };
+
+    STATE._mapInitPromise = window.GISMapEngine.initMapEngine("main-map", callbacks).then(({ adapter, config }) => {
+      STATE.map = adapter;
+      STATE.mapsConfig = config;
+      syncBasemapButtons("hybrid");
+      updateMapEngineStatus();
+      if (STATE._pendingView) {
+        const pv = STATE._pendingView;
+        STATE._pendingView = null;
+        STATE.map.setView(pv.lat, pv.lng, pv.zoom);
+      }
+      setTimeout(() => STATE.map && STATE.map.invalidateSize(), 100);
+      requestAnimationFrame(() => {
+        renderAdminLayer();
+        renderMapLayers();
+      });
+      return adapter;
     });
 
-    renderAdminLayer();
-    renderMapLayers();
+    return STATE._mapInitPromise;
+  }
+
+  function updateMapEngineStatus() {
+    if (!STATE.map) return;
+    if ($("map-source-stamp")) {
+      $("map-source-stamp").textContent = `${STATE.map.engineLabel} • WIUP Resmi BIG & ESDM (Grade A)`;
+    }
+    if ($("map-engine-hint")) {
+      $("map-engine-hint").textContent =
+        STATE.map.engineName === "google_maps"
+          ? "Google Maps JavaScript API aktif (mode Hybrid default + scale bar metrik)."
+          : "Mode Hybrid Satelit Publik aktif (Esri Imagery + Label Jalan/Desa). Tambahkan GOOGLE_MAPS_API_KEY di Vercel untuk beralih otomatis ke Google Maps JS API.";
+    }
   }
 
   function renderAdminLayer() {
-    if (!STATE.map || !STATE.layers.admin) return;
-    STATE.layers.admin.clearLayers();
-    if (!$("lyr-admin")?.checked || !STATE.adminGeoJSON?.features?.length) return;
+    if (!STATE.map) return;
+    const visible = Boolean($("lyr-admin")?.checked);
     const selProv = $("f-province")?.value || "all";
     const selReg = $("f-regency")?.value || "all";
-
-    L.geoJSON(STATE.adminGeoJSON, {
-      filter: (feat) => {
-        if (selProv !== "all" && feat.properties.province !== selProv) return false;
-        if (selReg !== "all" && feat.properties.regency !== selReg) return false;
-        return true;
-      },
-      style: (feat) => ({
-        color: feat.properties.province === "Sulawesi Tengah" ? "#0f4c5c" : "#1d4ed8",
-        weight: selReg !== "all" && feat.properties.regency === selReg ? 2.5 : 1.1,
-        fillColor: feat.properties.province === "Sulawesi Tengah" ? "#0d9488" : "#3b82f6",
-        fillOpacity: selReg !== "all" && feat.properties.regency === selReg ? 0.1 : 0.03
-      }),
-      onEachFeature: (feat, layer) => {
-        const p = feat.properties;
-        const wCnt = STATE.wiupData?.byRegency?.[p.regency] || 0;
-        const eCnt = STATE.esdmData?.byRegency?.[p.regency]?.minerbaCount || 0;
-        layer.bindTooltip(
-          `<strong>${esc(p.regency)}</strong> (${esc(p.province)})<br/>WIUP Resmi BIG: ${fmtNum(wCnt)} • Titik ESDM: ${eCnt > 0 ? fmtNum(eCnt) : "Belum ditemukan"}`,
-          { sticky: true }
-        );
-      }
-    }).addTo(STATE.layers.admin);
+    const feats = (STATE.adminGeoJSON?.features || []).filter((feat) => {
+      if (selProv !== "all" && feat.properties.province !== selProv) return false;
+      if (selReg !== "all" && feat.properties.regency !== selReg) return false;
+      return true;
+    });
+    STATE.map.setAdminFeatures(feats, visible, selReg !== "all" ? selReg : null);
   }
 
   function getMapFilters() {
@@ -705,39 +757,36 @@
     };
   }
 
+  let _renderFrameId = null;
   function renderMapLayers() {
+    if (!STATE.map) return;
+    if (_renderFrameId) cancelAnimationFrame(_renderFrameId);
+    _renderFrameId = requestAnimationFrame(renderMapLayersNow);
+  }
+
+  function renderMapLayersNow() {
+    _renderFrameId = null;
     if (!STATE.map) return;
     const f = getMapFilters();
 
-    const showWiup = $("lyr-wiup-official")?.checked;
-    const showPpkh = $("lyr-ppkh-official")?.checked;
-    const showEsdm = $("lyr-esdm-minerba")?.checked;
-    const showFac = $("lyr-facilities")?.checked;
-    const showEnf = $("lyr-enforcement")?.checked;
-    const showObs = $("lyr-observations")?.checked;
-    const showEnergy = $("lyr-energy")?.checked;
-    const showGradeE = $("lyr-grade-e")?.checked;
+    const showWiup = Boolean($("lyr-wiup-official")?.checked);
+    const showPpkh = Boolean($("lyr-ppkh-official")?.checked);
+    const showCommunity = Boolean($("lyr-community-land")?.checked);
+    const showEsdm = Boolean($("lyr-esdm-minerba")?.checked);
+    const showFac = Boolean($("lyr-facilities")?.checked);
+    const showEnf = Boolean($("lyr-enforcement")?.checked);
+    const showObs = Boolean($("lyr-observations")?.checked);
+    const showEnergy = Boolean($("lyr-energy")?.checked);
+    const showGradeE = Boolean($("lyr-grade-e")?.checked);
 
-    $("map-grade-e-banner").classList.toggle("hidden", !showGradeE);
-    $("map-energy-banner").classList.toggle("hidden", !showEnergy);
+    $("map-grade-e-banner")?.classList.toggle("hidden", !showGradeE);
+    $("map-energy-banner")?.classList.toggle("hidden", !showEnergy);
 
-    STATE.layers.wiupOfficial.clearLayers();
-    STATE.layers.ppkhOfficial.clearLayers();
-    STATE.layers.esdmCluster.clearLayers();
-    STATE.layers.facilities.clearLayers();
-    STATE.layers.enforcements.clearLayers();
-    STATE.layers.observations.clearLayers();
-    STATE.layers.energy.clearLayers();
-    STATE.layers.gradeE.clearLayers();
-
-    if (showEnergy) STATE.layers.energy.addTo(STATE.map);
-    else STATE.map.removeLayer(STATE.layers.energy);
-    if (showGradeE) STATE.layers.gradeE.addTo(STATE.map);
-    else STATE.map.removeLayer(STATE.layers.gradeE);
-
+    STATE.detailRegistry.clear();
     let visibleCount = 0;
 
-    // 1. POLIGON RESMI WIUP — BIG ONE MAP KSP (Grade A)
+    // 1. POLIGON RESMI WIUP — BIG ONE MAP KSP (Grade A, fillOpacity 0.14, outline 2px cyan/merah)
+    const wiupFiltered = [];
     if (showWiup && (f.grade === "all" || f.grade === "A") && f.permitType !== "POTENSI_ESDM") {
       for (const w of STATE.wiupData?.records || []) {
         if (f.province !== "all" && w.province !== f.province) continue;
@@ -748,144 +797,173 @@
         if (f.permitType !== "all" && !w.permitType.toUpperCase().includes(f.permitType)) continue;
         if (f.activityStatus !== "all" && w.status_kegiatan !== f.activityStatus) continue;
         if (f.permitStatus === "berlaku" && !w.status_izin.includes("aktif")) continue;
-        if (f.permitStatus === "dicabut") continue;
-        if (f.search && !`${w.companyName} ${w.permitNumber} ${w.wiupCode || ""} ${w.commodity} ${w.regency}`.toLowerCase().includes(f.search)) continue;
-
-        const grpColor = GROUP_MAP[w.groupCode]?.color || "#0369a1";
-        const poly = L.geoJSON(
-          { type: "Feature", properties: w, geometry: w.geometry },
-          { style: { color: grpColor, weight: 1.8, fillColor: grpColor, fillOpacity: 0.2 } }
-        );
-        poly.bindTooltip(
-          `<strong>${esc(w.companyName)}</strong><br/>WIUP Resmi BIG KSP (Grade A) • ${esc(w.commodity)} • ${w.officialAreaHa ? `${fmtNum(w.officialAreaHa)} ha` : ""}`
-        );
-        poly.on("click", () => openDetailPanel(buildWiupOfficialDetail(w)));
-        poly.addTo(STATE.layers.wiupOfficial);
-        visibleCount++;
+        if (f.permitStatus === "dicabut" && !w.status_izin.includes("dicabut")) continue;
+        if (f.search && !`${w.companyName} ${w.permitNumber} ${w.wiupCode || ""} ${w.commodity} ${w.rawCommodity || ""} ${w.regency}`.toLowerCase().includes(f.search)) continue;
+        wiupFiltered.push(w);
       }
     }
+    STATE.map.setWiupFeatures(wiupFiltered, (w) => {
+      const detailKey = registerDetailSpec(`wiup:${w.id}`, () => buildWiupOfficialDetail(w));
+      const isRevoked = String(w.status_izin || "").toLowerCase().includes("dicabut");
+      return {
+        companyName: w.companyName,
+        permitNumber: w.permitNumber,
+        commodity: `${w.commodity} (${w.permitType})`,
+        permitStatusLabel: statusIzinTextPlain(w.status_izin),
+        statusBadgeText: isRevoked ? "Dicabut" : w.status_izin.includes("aktif") ? "Izin Aktif (KSP)" : "Cek Perpanjangan MODI",
+        isRevoked,
+        isWarning: w.status_izin.includes("terlampaui"),
+        gradeLabel: "Grade A",
+        gradeFull: "Grade A — Resmi BIG One Map / ESDM",
+        extraLabel: "Wilayah & Luas",
+        extraValue: `${w.regency} • ${w.officialAreaHa ? `${fmtNum(w.officialAreaHa)} ha` : "—"}`,
+        detailKey
+      };
+    });
+    visibleCount += wiupFiltered.length;
 
     // 2. POLIGON RESMI PPKH — BIG KEHUTANAN LAYER 10 (Grade A)
+    const ppkhFiltered = [];
     if (showPpkh && (f.grade === "all" || f.grade === "A") && f.company === "all") {
       for (const p of STATE.wiupData?.ppkh?.records || []) {
         if (f.province !== "all" && p.province !== f.province) continue;
         if (f.search && !`${p.holderName} ${p.skNumber}`.toLowerCase().includes(f.search)) continue;
-        const poly = L.geoJSON(
-          { type: "Feature", properties: p, geometry: p.geometry },
-          { style: { color: "#15803d", weight: 2, fillColor: "#22c55e", fillOpacity: 0.2 } }
-        );
-        poly.bindTooltip(`<strong>PPKH Resmi (Grade A): ${esc(p.holderName)}</strong><br/>${esc(p.skNumber)}`);
-        poly.on("click", () => openDetailPanel(buildPpkhDetail(p)));
-        poly.addTo(STATE.layers.ppkhOfficial);
-        visibleCount++;
+        ppkhFiltered.push(p);
       }
     }
+    STATE.map.setPpkhFeatures(ppkhFiltered, (p) => {
+      const detailKey = registerDetailSpec(`ppkh:${p.id}`, () => buildPpkhDetail(p));
+      return {
+        companyName: p.holderName,
+        permitNumber: p.skNumber,
+        commodity: "Persetujuan Penggunaan Kawasan Hutan (PPKH)",
+        permitStatusLabel: "Tercatat PPKH Eksplorasi (BIG Layer 10)",
+        statusBadgeText: "PPKH Resmi",
+        gradeLabel: "Grade A",
+        gradeFull: "Grade A — BIG Kehutanan Layer 10",
+        extraLabel: "Luas & Provinsi",
+        extraValue: `${p.officialAreaHa ? `${fmtNum(p.officialAreaHa)} ha` : "—"} • ${p.province}`,
+        detailKey
+      };
+    });
+    visibleCount += ppkhFiltered.length;
 
-    // 3. TITIK POTENSI MINERAL ESDM (Grade A — Clustered)
+    // 3. DATA LAYER TERPISAH: LAHAN WARGA (Hijau Transparan — Tidak Pernah Tercampur Konsesi WIUP)
+    const commCount = showCommunity ? STATE.communityLandGeoJSON?.features?.length || 0 : 0;
+    STATE.map.setCommunityLandFeatures(STATE.communityLandGeoJSON, showCommunity, (feat) => {
+      const props = feat?.properties || {};
+      const key = registerDetailSpec(`comm:${props.id || props.nama || Math.random().toString(36).slice(2)}`, () => buildCommunityLandDetail(feat));
+      return {
+        companyName: props.nama || props.name || props.pemilik || "Bidang Lahan Warga",
+        permitNumber: props.nomor || props.skt || props.nib || "Non-IUP (Bidang Masyarakat)",
+        commodity: props.penggunaan || props.jenis || "Lahan Masyarakat / Kebun / Pemukiman",
+        permitStatusLabel: "Bukan Konsesi Tambang (Data Layer Terpisah)",
+        statusBadgeText: "LAHAN WARGA",
+        gradeLabel: "Lahan Warga",
+        gradeFull: "Data Layer Terpisah (Unggahan GeoJSON Pengguna)",
+        note: "Layer hijau transparan ini dipisahkan secara ketat dari batas resmi WIUP.",
+        detailKey: key
+      };
+    });
+    visibleCount += commCount;
+
+    // 4. TITIK POTENSI MINERAL ESDM (Grade A — Clustered)
+    const esdmFiltered = [];
     if (showEsdm && (f.grade === "all" || f.grade === "A") && f.company === "all" && (f.permitType === "all" || f.permitType === "POTENSI_ESDM")) {
-      const markers = [];
       for (const s of STATE.esdmData?.minerbaSites || []) {
         if (f.province !== "all" && s.province !== f.province) continue;
         if (f.regency !== "all" && s.regency !== f.regency) continue;
         if (f.group !== "all" && s.groupCode !== f.group) continue;
         if (f.commodity !== "all" && s.commodity !== f.commodity) continue;
         if (f.activityStatus !== "all" && s.activityStatus !== f.activityStatus) continue;
-        if (f.search && !`${s.name} ${s.commodity} ${s.regency} ${s.locationNote}`.toLowerCase().includes(f.search)) continue;
-
-        const color = GROUP_MAP[s.groupCode]?.color || "#059669";
-        const m = L.circleMarker([s.lat, s.lng], { radius: 5.5, color: "#fff", weight: 1.4, fillColor: color, fillOpacity: 0.9 });
-        m.bindTooltip(`<strong>${esc(s.commodity)}</strong> — ${esc(s.name)}<br/>${esc(s.regency)} • ESDM Grade A`);
-        m.on("click", () => openDetailPanel(buildEsdmDetail(s)));
-        markers.push(m);
+        if (f.search && !`${s.name} ${s.commodity} ${s.rawCommodity || ""} ${s.regency} ${s.locationNote}`.toLowerCase().includes(f.search)) continue;
+        esdmFiltered.push(s);
       }
-      STATE.layers.esdmCluster.addLayers(markers);
-      visibleCount += markers.length;
     }
+    STATE.map.setEsdmPoints(esdmFiltered, (grp) => GROUP_MAP[grp]?.color || "#059669", (s) => openDetailPanel(buildEsdmDetail(s)));
+    visibleCount += esdmFiltered.length;
 
-    // 4. FASILITAS INDUSTRI & SMELTER (Grade C)
+    // 5. FASILITAS INDUSTRI & SMELTER (Grade C)
+    const facFiltered = [];
     if (showFac && (f.grade === "all" || f.grade === "C") && f.company === "all") {
       for (const fac of CURATED.facilities) {
         if (f.province !== "all" && fac.province !== f.province) continue;
         if (f.regency !== "all" && fac.regency !== f.regency) continue;
         if (f.search && !`${fac.name} ${fac.regency}`.toLowerCase().includes(f.search)) continue;
-        const icon = L.divIcon({
-          className: "",
-          html: '<div style="width:15px;height:15px;background:#4f46e5;border:2px solid #fff;border-radius:4px;box-shadow:0 1px 4px rgba(0,0,0,0.4);"></div>',
-          iconSize: [15, 15],
-          iconAnchor: [7, 7]
-        });
-        const m = L.marker([fac.lat, fac.lng], { icon });
-        m.bindTooltip(`<strong>${esc(fac.name)}</strong><br/>Grade C — Titik Fasilitas (Bukan Batas Izin)`);
-        m.on("click", () => openDetailPanel(buildFacilityDetail(fac)));
-        m.addTo(STATE.layers.facilities);
-        visibleCount++;
+        facFiltered.push(fac);
       }
     }
+    STATE.map.setFacilities(facFiltered, (fac) => openDetailPanel(buildFacilityDetail(fac)));
+    visibleCount += facFiltered.length;
 
-    // 5. CATATAN PENINDAKAN RESMI (Grade D — Wajib Referensi)
+    // 6. CATATAN PENINDAKAN RESMI (Grade D — Wajib Referensi)
+    const enfFiltered = [];
     if (showEnf && (f.grade === "all" || f.grade === "D") && f.company === "all") {
       for (const z of CURATED.enforcements) {
         if (f.province !== "all" && z.province !== f.province) continue;
         if (f.regency !== "all" && z.regency !== f.regency) continue;
         if (f.group !== "all" && z.groupCode !== f.group) continue;
         if (f.search && !`${z.title} ${z.agency} ${z.parties} ${z.regency}`.toLowerCase().includes(f.search)) continue;
-        const m = L.circleMarker([z.lat, z.lng], { radius: 8, color: "#78350f", weight: 2, fillColor: "#f59e0b", fillOpacity: 0.88 });
-        m.bindTooltip(`<strong>${esc(z.badgeText)}</strong>: ${esc(z.title)}<br/>Grade D — Rilis Penegakan Hukum`);
-        m.on("click", () => openDetailPanel(buildEnforcementDetail(z)));
-        m.addTo(STATE.layers.enforcements);
-        visibleCount++;
+        enfFiltered.push(z);
       }
     }
+    STATE.map.setEnforcements(enfFiltered, (z) => openDetailPanel(buildEnforcementDetail(z)));
+    visibleCount += enfFiltered.length;
 
-    // 6. OBSERVASI CITRA SATELIT (Grade D)
+    // 7. OBSERVASI CITRA SATELIT (Grade D)
+    const obsFiltered = [];
     if (showObs && (f.grade === "all" || f.grade === "D") && f.company === "all") {
       for (const o of getAllObservations()) {
         if (f.province !== "all" && o.province !== f.province) continue;
         if (f.regency !== "all" && o.regency !== f.regency) continue;
         if (f.search && !`${o.title} ${o.regency}`.toLowerCase().includes(f.search)) continue;
-        const m = L.circleMarker([o.lat, o.lng], { radius: 7, color: "#4c1d95", weight: 2, dashArray: "3 3", fillColor: "#8b5cf6", fillOpacity: 0.72 });
-        m.bindTooltip(`<strong>Observasi Satelit (Grade D)</strong>: ${esc(o.title)}<br/>Status: ${esc(o.observation_status || o.observationStatus)}`);
-        m.on("click", () => openDetailPanel(buildObservationDetail(o)));
-        m.addTo(STATE.layers.observations);
-        visibleCount++;
+        obsFiltered.push(o);
       }
     }
+    STATE.map.setObservations(obsFiltered, (o) => openDetailPanel(buildObservationDetail(o)));
+    visibleCount += obsFiltered.length;
 
-    // 7. LAYER ENERGI NON-MINERBA TERPISAH (Grade A: Panas Bumi + WKP + WK Migas)
-    if (showEnergy) {
-      for (const pb of STATE.esdmData?.energyLayers?.panasBumi || []) {
-        if (f.province !== "all" && pb.province !== f.province) continue;
-        if (f.regency !== "all" && pb.regency !== f.regency) continue;
-        const m = L.circleMarker([pb.lat, pb.lng], { radius: 6, color: "#881337", weight: 1.5, fillColor: "#e11d48", fillOpacity: 0.85 });
-        m.bindTooltip(`<strong>Panas Bumi (Energi Non-Minerba)</strong>: ${esc(pb.name)} • Grade A`);
-        m.on("click", () => openDetailPanel(buildEsdmDetail(pb)));
-        m.addTo(STATE.layers.energy);
-        visibleCount++;
+    // 8. LAYER ENERGI NON-MINERBA TERPISAH (Grade A)
+    const pbList = showEnergy
+      ? (STATE.esdmData?.energyLayers?.panasBumi || []).filter(
+          (pb) => (f.province === "all" || pb.province === f.province) && (f.regency === "all" || pb.regency === f.regency)
+        )
+      : [];
+    const wkpList = showEnergy ? STATE.wiupData?.wkpEnergy?.records || [] : [];
+    const migasList = showEnergy
+      ? (STATE.esdmData?.energyLayers?.wkMigas || []).filter((mg) => f.province === "all" || (mg.provinces || []).includes(f.province))
+      : [];
+    STATE.map.setEnergyFeatures(
+      { panasBumi: pbList, wkp: wkpList, wkMigas: migasList },
+      showEnergy,
+      {
+        onPanasBumiClick: (pb) => openDetailPanel(buildEsdmDetail(pb)),
+        onWkpClick: (w) => ({
+          companyName: w.name,
+          permitNumber: w.stage || "WKP Panas Bumi",
+          commodity: "Panas Bumi (Energi Non-Minerba)",
+          permitStatusLabel: w.status || "Wilayah Kerja Panas Bumi",
+          statusBadgeText: "Energi Non-Minerba",
+          gradeLabel: "Grade A",
+          gradeFull: "Grade A — BIG Layer 19 (Non-Minerba)",
+          detailKey: registerDetailSpec(`wkp:${w.id}`, () => buildWkpDetail(w))
+        }),
+        onMigasClick: (mg) => ({
+          companyName: mg.name,
+          permitNumber: mg.operator || "Ditjen Migas ESDM",
+          commodity: "Minyak & Gas Bumi (Energi Non-Minerba)",
+          permitStatusLabel: mg.stage || "Wilayah Kerja Migas",
+          statusBadgeText: "Energi Non-Minerba",
+          gradeLabel: "Grade A",
+          gradeFull: "Grade A — Geoportal ESDM Migas",
+          detailKey: registerDetailSpec(`migas:${mg.id}`, () => buildMigasDetail(mg))
+        })
       }
-      for (const wkp of STATE.wiupData?.wkpEnergy?.records || []) {
-        const poly = L.geoJSON(
-          { type: "Feature", properties: wkp, geometry: wkp.geometry },
-          { style: { color: "#9f1239", weight: 2, fillColor: "#fda4af", fillOpacity: 0.22 } }
-        );
-        poly.bindTooltip(`<strong>WKP Panas Bumi (Non-Minerba): ${esc(wkp.name)}</strong> • Grade A BIG`);
-        poly.on("click", () => openDetailPanel(buildWkpDetail(wkp)));
-        poly.addTo(STATE.layers.energy);
-        visibleCount++;
-      }
-      for (const mg of STATE.esdmData?.energyLayers?.wkMigas || []) {
-        if (f.province !== "all" && !(mg.provinces || []).includes(f.province)) continue;
-        const poly = L.geoJSON(
-          { type: "Feature", properties: mg, geometry: mg.geometry },
-          { style: { color: "#be123c", weight: 2, fillColor: "#fb7185", fillOpacity: 0.14, dashArray: "6 4" } }
-        );
-        poly.bindTooltip(`<strong>WK Migas (Non-Minerba): ${esc(mg.name)}</strong> • Grade A ESDM`);
-        poly.on("click", () => openDetailPanel(buildMigasDetail(mg)));
-        poly.addTo(STATE.layers.energy);
-        visibleCount++;
-      }
-    }
+    );
+    visibleCount += pbList.length + wkpList.length + migasList.length;
 
-    // 8. SKETSA ILUSTRASI GRADE E (TERKARANTINA — OFF BY DEFAULT, TIDAK PERNAH DICAMPUR DENGAN GRADE A)
+    // 9. SKETSA ILUSTRASI GRADE E (TERKARANTINA — Amber/Merah Putus-Putus, OFF by default)
+    const gradeEItems = [];
     if (showGradeE && (f.grade === "all" || f.grade === "E")) {
       for (const p of CURATED.permits) {
         if (f.province !== "all" && p.province !== f.province) continue;
@@ -893,17 +971,64 @@
         if (f.group !== "all" && p.groupCode !== f.group) continue;
         if (f.company !== "all" && p.companyName !== f.company) continue;
         if (f.search && !`${p.companyName} ${p.commodity} ${p.regency}`.toLowerCase().includes(f.search)) continue;
-        for (const blk of p.illustrativePolygons) {
-          const poly = L.polygon(blk.ringLatLng, { color: "#dc2626", weight: 1.5, dashArray: "6 5", fillColor: "#ef4444", fillOpacity: 0.08 });
-          poly.bindTooltip(`<strong>[ILUSTRASI GRADE E — BUKAN BATAS RESMI]</strong><br/>${esc(p.companyName)} (${esc(blk.blok)})`);
-          poly.on("click", () => openDetailPanel(buildCuratedPermitDetail(p)));
-          poly.addTo(STATE.layers.gradeE);
-          visibleCount++;
+        for (const blk of p.illustrativePolygons || []) {
+          gradeEItems.push({ permit: p, blok: blk.blok, ringLatLng: blk.ringLatLng });
         }
       }
     }
+    STATE.map.setGradeEFeatures(gradeEItems, showGradeE, (p, blok) => ({
+      companyName: p.companyName,
+      permitNumber: p.permitNumber || "Referensi Kurasi",
+      commodity: `${p.commodity} — ${blok}`,
+      permitStatusLabel: statusIzinTextPlain(p.status_izin),
+      statusBadgeText: "ILUSTRASI NON-RESMI",
+      isGradeE: true,
+      isWarning: true,
+      gradeLabel: "Grade E",
+      gradeFull: "Grade E — Perkiraan / Ilustrasi (Bukan Batas Resmi)",
+      note: "Garis amber/merah putus-putus ini BUKAN batas resmi WIUP.",
+      detailKey: registerDetailSpec(`gradeE:${p.id}`, () => buildCuratedPermitDetail(p))
+    }));
+    visibleCount += gradeEItems.length;
 
-    $("map-visible-count").textContent = `${fmtNum(visibleCount)} objek ditampilkan`;
+    if ($("map-visible-count")) {
+      $("map-visible-count").textContent = `${fmtNum(visibleCount)} objek ditampilkan`;
+    }
+  }
+
+  function handleCommunityGeoJsonUpload(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || ""));
+        let features = [];
+        if (parsed?.type === "FeatureCollection" && Array.isArray(parsed.features)) {
+          features = parsed.features;
+        } else if (parsed?.type === "Feature" && parsed.geometry) {
+          features = [parsed];
+        } else if (parsed?.type === "Polygon" || parsed?.type === "MultiPolygon") {
+          features = [{ type: "Feature", properties: { nama: file.name }, geometry: parsed }];
+        }
+        const validPolys = features.filter((ft) => ft?.geometry && ["Polygon", "MultiPolygon"].includes(ft.geometry.type));
+        if (validPolys.length === 0) {
+          showToast("File tidak memuat geometri Polygon/MultiPolygon EPSG:4326 yang valid.");
+          return;
+        }
+        STATE.communityLandGeoJSON = { type: "FeatureCollection", features: validPolys };
+        if ($("lyr-community-land")) $("lyr-community-land").checked = true;
+        if ($("community-land-status")) {
+          $("community-land-status").textContent = `${fmtNum(validPolys.length)} bidang lahan warga dimuat dari "${file.name}" (hijau transparan, terpisah dari WIUP).`;
+        }
+        $("btn-clear-community-land")?.classList.remove("hidden");
+        renderMapLayersNow();
+        STATE.map?.fitGeoJsonBounds(STATE.communityLandGeoJSON);
+        showToast(`${validPolys.length} bidang Lahan Warga dimuat ke Data Layer terpisah.`);
+      } catch {
+        showToast("Format GeoJSON Lahan Warga tidak valid.");
+      }
+    };
+    reader.readAsText(file);
   }
 
   // ---------- CEK KOORDINAT KETAT (SERVER-SIDE GRADE A ONLY) ----------
@@ -923,10 +1048,9 @@
   }
 
   async function inspectCoordinate(lat, lng) {
-    if (!STATE.map) ensureMainMap();
-    STATE.layers.inspectPin.clearLayers();
-    L.circleMarker([lat, lng], { radius: 8, color: "#0f172a", weight: 2.5, fillColor: "#38bdf8", fillOpacity: 0.95 }).addTo(STATE.layers.inspectPin);
-    STATE.map.setView([lat, lng], Math.max(STATE.map.getZoom(), 11));
+    await ensureMainMap();
+    STATE.map.setInspectPin(lat, lng);
+    STATE.map.setView(lat, lng, Math.max(STATE.map.getZoom(), 14));
 
     openDetailPanel({
       title: `Memeriksa Koordinat (${lat.toFixed(5)}, ${lng.toFixed(5)})`,
@@ -1215,7 +1339,7 @@
     renderAdminLayer();
     renderMapLayers();
     const reg = REGENCY_MAP[regencyName];
-    if (reg && STATE.map) setTimeout(() => STATE.map.setView([reg.lat, reg.lng], 10), 120);
+    if (reg) setTimeout(() => mapSetView(reg.lat, reg.lng, 11), 160);
   }
 
   window.__copyCoord = (text) => navigator.clipboard?.writeText(text).then(() => showToast(`Koordinat disalin: ${text}`));
@@ -1325,19 +1449,19 @@
           $("lyr-wiup-official").checked = true;
           renderMapLayers();
           setTimeout(() => {
-            if (item.raw.center) STATE.map.setView(item.raw.center, 11);
+            if (item.raw.center) mapSetView(item.raw.center[0], item.raw.center[1], 13);
             openDetailPanel(buildWiupOfficialDetail(item.raw));
-          }, 150);
+          }, 160);
         } else if (STATE.dirTab === "esdm") {
           setTimeout(() => {
-            STATE.map.setView([item.raw.lat, item.raw.lng], 12);
+            mapSetView(item.raw.lat, item.raw.lng, 13);
             openDetailPanel(buildEsdmDetail(item.raw));
-          }, 150);
+          }, 160);
         } else {
           setTimeout(() => {
-            STATE.map.setView([item.raw.lat, item.raw.lng], 12);
+            mapSetView(item.raw.lat, item.raw.lng, 13);
             openDetailPanel(buildFacilityDetail(item.raw));
-          }, 150);
+          }, 160);
         }
       });
     });
@@ -1374,7 +1498,7 @@
       if (st === "terlampaui" && !p.status_izin.includes("terlampaui")) return false;
       if (st === "dicabut" && p.status_izin !== "dicabut") return false;
       if (st === "catatan" && !p.status_izin.includes("penindakan")) return false;
-      if (q && !`${p.companyName} ${p.permitNumber} ${p.wiupCode || ""} ${p.commodity} ${p.regency}`.toLowerCase().includes(q)) return false;
+      if (q && !`${p.companyName} ${p.permitNumber} ${p.wiupCode || ""} ${p.commodity} ${p.rawCommodity || ""} ${p.regency}`.toLowerCase().includes(q)) return false;
       return true;
     });
   }
@@ -1443,16 +1567,16 @@
           $("lyr-wiup-official").checked = true;
           renderMapLayers();
           setTimeout(() => {
-            if (p.center) STATE.map.setView(p.center, 11);
+            if (p.center) mapSetView(p.center[0], p.center[1], 13);
             openDetailPanel(buildWiupOfficialDetail(p));
-          }, 150);
+          }, 160);
         } else {
           $("lyr-grade-e").checked = true;
           renderMapLayers();
           setTimeout(() => {
-            if (p.anchorCenter) STATE.map.setView(p.anchorCenter, 11);
+            if (p.anchorCenter) mapSetView(p.anchorCenter[0], p.anchorCenter[1], 13);
             openDetailPanel(buildCuratedPermitDetail(p));
-          }, 150);
+          }, 160);
         }
       });
     });
@@ -2115,15 +2239,32 @@
       renderAdminLayer();
       renderMapLayers();
       const reg = REGENCY_MAP[$("f-regency").value];
-      if (reg && STATE.map) STATE.map.setView([reg.lat, reg.lng], 10);
+      if (reg) mapSetView(reg.lat, reg.lng, 11);
     });
     $("f-group")?.addEventListener("change", () => { updateDynamicFilters(); renderMapLayers(); });
     ["f-map-search", "f-commodity", "f-company", "f-permit-type", "f-permit-status", "f-activity-status", "f-grade"].forEach((id) => {
       $(id)?.addEventListener("input", renderMapLayers);
       $(id)?.addEventListener("change", renderMapLayers);
     });
-    ["lyr-admin", "lyr-wiup-official", "lyr-ppkh-official", "lyr-esdm-minerba", "lyr-facilities", "lyr-enforcement", "lyr-observations", "lyr-energy", "lyr-grade-e"].forEach((id) => {
+    ["lyr-admin", "lyr-wiup-official", "lyr-ppkh-official", "lyr-community-land", "lyr-esdm-minerba", "lyr-facilities", "lyr-enforcement", "lyr-observations", "lyr-energy", "lyr-grade-e"].forEach((id) => {
       $(id)?.addEventListener("change", () => { if (id === "lyr-admin") renderAdminLayer(); renderMapLayers(); });
+    });
+
+    // Data Layer Lahan Warga (GeoJSON Uploader Terpisah)
+    $("btn-load-community-geojson")?.addEventListener("click", () => $("community-geojson-file")?.click());
+    $("community-geojson-file")?.addEventListener("change", (ev) => {
+      const f = ev.target.files?.[0];
+      if (f) handleCommunityGeoJsonUpload(f);
+      ev.target.value = "";
+    });
+    $("btn-clear-community-land")?.addEventListener("click", () => {
+      STATE.communityLandGeoJSON = null;
+      if ($("community-land-status")) {
+        $("community-land-status").textContent = "0 bidang dimuat (unggah GeoJSON EPSG:4326 terverifikasi — tanpa poligon fiktif).";
+      }
+      $("btn-clear-community-land")?.classList.add("hidden");
+      renderMapLayersNow();
+      showToast("Layer Lahan Warga dikosongkan.");
     });
 
     $("btn-reset-map-filters")?.addEventListener("click", () => {
@@ -2133,10 +2274,11 @@
       updateDynamicFilters();
       renderAdminLayer();
       renderMapLayers();
-      STATE.map?.setView(DEFAULT_VIEW.center, DEFAULT_VIEW.zoom);
+      mapSetView(DEFAULT_VIEW.center[0], DEFAULT_VIEW.center[1], DEFAULT_VIEW.zoom);
     });
 
-    $("btn-zoom-all")?.addEventListener("click", () => STATE.map?.setView(DEFAULT_VIEW.center, DEFAULT_VIEW.zoom));
+    $("btn-zoom-focus")?.addEventListener("click", () => mapSetView(DEFAULT_VIEW.center[0], DEFAULT_VIEW.center[1], DEFAULT_VIEW.zoom));
+    $("btn-zoom-all")?.addEventListener("click", () => mapSetView(REGION_VIEW.center[0], REGION_VIEW.center[1], REGION_VIEW.zoom));
     $("btn-close-detail")?.addEventListener("click", () => $("map-detail-panel").classList.add("hidden"));
     $("btn-open-sidebar")?.addEventListener("click", () => $("map-sidebar").classList.add("open"));
     $("btn-toggle-sidebar")?.addEventListener("click", () => $("map-sidebar").classList.remove("open"));
@@ -2149,17 +2291,16 @@
       e.preventDefault();
       const raw = ($("coord-manual-input")?.value || "").trim();
       const m = raw.match(/(-?\d+(?:\.\d+)?)\s*[,\s]\s*(-?\d+(?:\.\d+)?)/);
-      if (!m) return showToast("Format koordinat: -2.8255, 122.1595 (Lintang, Bujur)");
+      if (!m) return showToast("Format koordinat: -2.8351, 122.1078 (Lintang, Bujur)");
       inspectCoordinate(Number(m[1]), Number(m[2]));
     });
 
-    document.querySelectorAll(".basemap-btn").forEach((btn) => {
+    document.querySelectorAll(".basemap-btn, .map-type-pill-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         const key = btn.dataset.basemap;
-        if (!STATE.map || !STATE.basemaps[key]) return;
-        Object.values(STATE.basemaps).forEach((l) => STATE.map.removeLayer(l));
-        STATE.basemaps[key].addTo(STATE.map);
-        document.querySelectorAll(".basemap-btn").forEach((b) => b.classList.toggle("active", b === btn));
+        if (!STATE.map) return;
+        STATE.map.setMapType(key);
+        syncBasemapButtons(key);
       });
     });
 

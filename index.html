@@ -340,7 +340,7 @@
                 <span class="swatch swatch-wiupA"></span>
                 <span class="layer-text">
                   <strong>Poligon Resmi WIUP (BIG One Map)</strong>
-                  <small>KSP Publik Tanpa Login • Grade A</small>
+                  <small>Cyan Aktif / Merah Dicabut • Fill 14% Outline 2px • Grade A</small>
                 </span>
               </label>
 
@@ -349,9 +349,26 @@
                 <span class="swatch swatch-ppkhA"></span>
                 <span class="layer-text">
                   <strong>Poligon Resmi PPKH (Kehutanan)</strong>
-                  <small>BIG KSP Layer 10 • Grade A</small>
+                  <small>Ungu Tipis • BIG KSP Layer 10 • Grade A</small>
                 </span>
               </label>
+
+              <div class="layer-community-card">
+                <label class="layer-toggle layer-community">
+                  <input type="checkbox" id="lyr-community-land" checked />
+                  <span class="swatch swatch-community"></span>
+                  <span class="layer-text">
+                    <strong>Lahan Warga (Data Layer Terpisah)</strong>
+                    <small>Hijau Transparan • Tidak Tercampur Konsesi WIUP</small>
+                  </span>
+                </label>
+                <div class="community-upload-bar">
+                  <input id="community-geojson-file" type="file" accept=".geojson,.json" class="hidden" />
+                  <button id="btn-load-community-geojson" class="btn btn-outline btn-xs" type="button">Muat GeoJSON Lahan Warga</button>
+                  <button id="btn-clear-community-land" class="btn btn-ghost btn-xs hidden" type="button">Hapus</button>
+                </div>
+                <div id="community-land-status" class="community-status-note">0 bidang dimuat (unggah GeoJSON EPSG:4326 terverifikasi — tanpa poligon fiktif).</div>
+              </div>
 
               <label class="layer-toggle">
                 <input type="checkbox" id="lyr-esdm-minerba" checked />
@@ -403,7 +420,7 @@
                 <span class="swatch swatch-gradeE"></span>
                 <span class="layer-text">
                   <strong>Sketsa Ilustrasi IUP (Grade E)</strong>
-                  <small>PERINGATAN: Bukan Batas Resmi WIUP</small>
+                  <small>Amber/Merah Putus-Putus • Bukan Batas Resmi WIUP</small>
                 </span>
               </label>
             </div>
@@ -412,23 +429,28 @@
             <div class="filter-section">
               <h4 class="filter-title">Peta Dasar (Basemap)</h4>
               <div class="basemap-grid" role="radiogroup" aria-label="Pilih peta dasar">
-                <button class="basemap-btn active" data-basemap="osm" type="button">Jalan (OSM)</button>
-                <button class="basemap-btn" data-basemap="topo" type="button">Topografi</button>
-                <button class="basemap-btn" data-basemap="esri" type="button">Satelit Esri</button>
+                <button class="basemap-btn active" data-basemap="hybrid" type="button">Hybrid</button>
+                <button class="basemap-btn" data-basemap="satellite" type="button">Satellite</button>
+                <button class="basemap-btn" data-basemap="terrain" type="button">Terrain</button>
+                <button class="basemap-btn" data-basemap="roadmap" type="button">Roadmap</button>
                 <button class="basemap-btn" data-basemap="s2_2025" type="button">Sentinel-2 2025</button>
                 <button class="basemap-btn" data-basemap="gibs" type="button">NASA GIBS</button>
               </div>
+              <p id="map-engine-hint" class="small-note text-muted" style="margin-top:6px;">Mode Hybrid default: citra satelit resolusi tinggi + label jalan &amp; desa.</p>
             </div>
 
             <!-- Legend -->
             <div class="filter-section">
-              <h4 class="filter-title">Legenda Kualitas Data</h4>
+              <h4 class="filter-title">Legenda Poligon &amp; Kualitas</h4>
               <ul class="legend-list">
-                <li><span class="grade-dot grade-A"></span> <strong>Grade A:</strong> Resmi terverifikasi (Geoportal ESDM / BIG KSP)</li>
-                <li><span class="grade-dot grade-B"></span> <strong>Grade B:</strong> Dokumen resmi didigitasi</li>
-                <li><span class="grade-dot grade-C"></span> <strong>Grade C:</strong> Koordinat fasilitas (bukan batas izin)</li>
-                <li><span class="grade-dot grade-D"></span> <strong>Grade D:</strong> Observasi satelit / lokasi rilis penegakan</li>
-                <li><span class="grade-dot grade-E"></span> <strong>Grade E:</strong> Perkiraan / ilustrasi (garis putus-putus)</li>
+                <li><span class="swatch swatch-wiupA" style="margin-top:0;"></span> <strong>Cyan (2px, fill 14%):</strong> WIUP Resmi Aktif (Grade A)</li>
+                <li><span class="swatch swatch-wiupRevoked" style="margin-top:0;"></span> <strong>Merah (2px, fill 14%):</strong> WIUP Resmi Dicabut (Grade A)</li>
+                <li><span class="swatch swatch-gradeE" style="margin-top:0;"></span> <strong>Amber/Merah Putus-Putus:</strong> Ilustrasi Grade E (Non-Resmi)</li>
+                <li><span class="swatch swatch-community" style="margin-top:0;"></span> <strong>Hijau Transparan:</strong> Lahan Warga (Data Layer Terpisah)</li>
+                <li><span class="swatch swatch-ppkhA" style="margin-top:0;"></span> <strong>Ungu Tipis:</strong> PPKH Resmi Kehutanan (Grade A)</li>
+                <li><span class="grade-dot grade-A"></span> <strong>Grade A:</strong> Resmi ESDM / BIG KSP</li>
+                <li><span class="grade-dot grade-C"></span> <strong>Grade C:</strong> Fasilitas (bukan batas izin)</li>
+                <li><span class="grade-dot grade-D"></span> <strong>Grade D:</strong> Observasi satelit / penegakan</li>
               </ul>
             </div>
           </div>
@@ -439,11 +461,12 @@
           <!-- Floating Toolbar -->
           <div class="map-toolbar">
             <button id="btn-open-sidebar" class="btn btn-white btn-sm mobile-only" type="button">Filter &amp; Layer</button>
-            <button id="btn-zoom-all" class="btn btn-white btn-sm" type="button" title="Fokus ke seluruh Sulawesi Tengah &amp; Sulawesi Tenggara">Reset Zoom Sulteng–Sultra</button>
+            <button id="btn-zoom-focus" class="btn btn-white btn-sm" type="button" title="Fokus ke koordinat awal lat -2.8351187, lng 122.1078075 (Zoom 15)">Fokus Awal (Z15)</button>
+            <button id="btn-zoom-all" class="btn btn-white btn-sm" type="button" title="Tampilkan seluruh Sulawesi Tengah &amp; Sulawesi Tenggara">Sulteng–Sultra (Z7)</button>
             <button id="btn-inspect-coord" class="btn btn-white btn-sm" type="button" aria-pressed="false" title="Klik peta untuk memverifikasi titik terhadap poligon WIUP resmi Grade A">Cek Koordinat (Klik Peta)</button>
             <form id="coord-manual-form" class="coord-quick-form">
               <label for="coord-manual-input" class="sr-only">Masukkan koordinat Lat, Lng</label>
-              <input id="coord-manual-input" type="text" class="coord-quick-input mono" placeholder="-2.8255, 122.1595" aria-label="Koordinat Lintang, Bujur" />
+              <input id="coord-manual-input" type="text" class="coord-quick-input mono" placeholder="-2.8351, 122.1078" aria-label="Koordinat Lintang, Bujur" />
               <button class="btn btn-primary btn-xs" type="submit">Cek</button>
             </form>
             <span id="map-visible-count" class="map-counter-pill">Memuat objek...</span>
@@ -451,19 +474,27 @@
 
           <!-- Watermark Disclaimer untuk Layer Grade D/E -->
           <div id="map-grade-e-banner" class="map-disclaimer-banner hidden" role="alert">
-            <strong>PERINGATAN LAYER GRADE E AKTIF:</strong> Garis putus-putus merah merupakan <em>sketsa ilustrasi</em> berjangkar desa/kecamatan referensi — <strong>BUKAN batas izin resmi WIUP</strong>. Verifikasi poligon kadastral resmi hanya di MOMI ESDM.
+            <strong>PERINGATAN LAYER GRADE E AKTIF:</strong> Garis putus-putus amber/merah merupakan <em>sketsa ilustrasi</em> berjangkar desa/kecamatan referensi — <strong>BUKAN batas izin resmi WIUP</strong>. Verifikasi poligon kadastral resmi hanya di MOMI ESDM.
           </div>
           <div id="map-energy-banner" class="map-energy-banner hidden" role="status">
             <strong>LAYER ENERGI NON-MINERBA AKTIF:</strong> Menampilkan potensi Panas Bumi &amp; Wilayah Kerja Migas resmi ESDM (Grade A). Tidak termasuk statistik pertambangan Minerba.
           </div>
 
-          <!-- Leaflet Container -->
+          <!-- Map Canvas Host (Google Maps JS API / Hybrid Satellite Engine) -->
           <div id="main-map" class="leaflet-host" aria-label="Peta geografis pertambangan Sulawesi Tengah dan Sulawesi Tenggara"></div>
+
+          <!-- Floating On-Map Basemap Switcher (Hybrid, Satellite, Terrain, Roadmap) -->
+          <div class="map-basemap-floating" role="group" aria-label="Switcher mode peta">
+            <button class="map-type-pill-btn active" data-basemap="hybrid" type="button">Hybrid</button>
+            <button class="map-type-pill-btn" data-basemap="satellite" type="button">Satellite</button>
+            <button class="map-type-pill-btn" data-basemap="terrain" type="button">Terrain</button>
+            <button class="map-type-pill-btn" data-basemap="roadmap" type="button">Roadmap</button>
+          </div>
 
           <!-- Bottom Coordinate & CRS Status Bar -->
           <div class="map-statusbar">
-            <span id="map-cursor-coords" class="mono">Arahkan kursor ke peta • EPSG:4326 (WGS84)</span>
-            <span id="map-source-stamp">Sumber resmi: Geoportal ESDM (Batas KSP &amp; Badan Geologi)</span>
+            <span id="map-cursor-coords" class="mono">Lat: -2.83512, Lng: 122.10781 • Zoom 15 • EPSG:4326 (WGS84)</span>
+            <span id="map-source-stamp">Mode Hybrid Satelit • WIUP Resmi BIG One Map &amp; ESDM (Grade A)</span>
           </div>
 
           <!-- Slide-Over Detail Panel -->
@@ -1205,6 +1236,7 @@
   <script src="data/morowali-data.js"></script>
   <script src="data/sulawesi-extras.js"></script>
   <script src="data/portal-normalizer.js"></script>
+  <script src="map-engine.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
