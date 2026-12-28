@@ -1,6 +1,6 @@
 /**
  * Vercel Serverless Function: GET / POST / PATCH /api/observations
- * Penyimpanan temuan observasi satelit di server (Neon PostgreSQL/PostGIS)
+ * Penyimpanan temuan observasi satelit di server (PostgreSQL/PostGIS)
  * agar tidak bergantung pada localStorage browser untuk penggunaan lintas perangkat.
  *
  * - GET   : Publik dapat membaca daftar observasi server (tanpa login)
@@ -106,8 +106,8 @@ module.exports = async (req, res) => {
       ok: true,
       persistedToDatabase: dbRes.persisted,
       storageNotice: dbRes.persisted
-        ? "Tersimpan permanen di Neon PostgreSQL/PostGIS (lintas perangkat)."
-        : `Tersimpan di memori server sementara (${dbRes.reason}). Hubungkan DATABASE_URL Neon untuk penyimpanan permanen.`,
+        ? "Tersimpan permanen di PostgreSQL + PostGIS (lintas perangkat)."
+        : `Tersimpan di memori server sementara (${dbRes.reason}).`,
       item: record
     });
   }

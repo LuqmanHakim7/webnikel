@@ -379,13 +379,14 @@
     if (txt) txt.textContent = "Memuat data resmi BIG & ESDM...";
 
     const q = force ? "?refresh=1" : "";
-    const [wiupRes, esdmRes, statusRes, adminRes, obsRes, authRes] = await Promise.allSettled([
+    const [wiupRes, esdmRes, statusRes, adminRes, obsRes, authRes, syncRes] = await Promise.allSettled([
       fetch(`/api/official-wiup${q}`).then((r) => r.json()),
       fetch(`/api/official-esdm${q}`).then((r) => r.json()),
       fetch("/api/live-status").then((r) => r.json()),
       fetch(`/api/admin-boundaries${q}`).then((r) => r.json()),
       fetch("/api/observations").then((r) => r.json()),
-      fetch("/api/auth-session", { credentials: "same-origin" }).then((r) => r.json())
+      fetch("/api/auth-session", { credentials: "same-origin" }).then((r) => r.json()),
+      fetch("/api/sync?auto=1", { credentials: "same-origin" }).then((r) => r.json())
     ]);
 
     if (wiupRes.status === "fulfilled" && wiupRes.value?.ok) STATE.wiupData = wiupRes.value;
@@ -397,6 +398,12 @@
       STATE.obsStorageNotice = obsRes.value.storageNotice || "";
     }
     if (authRes.status === "fulfilled" && authRes.value?.ok) STATE.authState = authRes.value;
+    if (syncRes.status === "fulfilled" && syncRes.value?.ok) {
+      STATE.syncData = syncRes.value;
+      if (syncRes.value.autoTriggered) {
+        showToast("Sinkronisasi otomatis 1 jam berhasil memperbarui data PostGIS.");
+      }
+    }
 
     updateHeaderStatus();
     updateDynamicFilters();
@@ -407,6 +414,7 @@
     renderQualityView();
     renderObservationList();
     renderAdminView();
+    updateCountdownTick();
     if (STATE.map) {
       renderAdminLayer();
       renderMapLayers();
@@ -1742,10 +1750,10 @@
       },
       {
         code: "database_persistence",
-        sev: st?.database?.tablesReady ? "rendah" : "tinggi",
-        entity: "Neon PostgreSQL + PostGIS",
-        desc: st?.database?.message || "DATABASE_URL belum diatur di Vercel.",
-        status: st?.database?.tablesReady ? "terverifikasi" : "belum_diperiksa"
+        sev: (STATE.syncData?.database?.tablesReady || st?.database?.tablesReady) ? "rendah" : "tinggi",
+        entity: STATE.syncData?.database?.provider || st?.database?.provider || "PostgreSQL + PostGIS",
+        desc: STATE.syncData?.database?.message || st?.database?.message || "Memeriksa koneksi database...",
+        status: (STATE.syncData?.database?.tablesReady || st?.database?.tablesReady) ? "terverifikasi" : "belum_diperiksa"
       }
     ];
     const sevCls = { kritis: "badge-err", tinggi: "badge-warn", sedang: "badge-info", rendah: "badge-ok" };
@@ -1798,18 +1806,99 @@
   }
 
   // ===========================================================================
-  // VIEW 9: ADMINISTRASI & LOGIN COOKIE HTTPONLY (/api/auth-session)
+  // VIEW 9: ADMINISTRASI, DB POSTGIS & SINKRONISASI OTOMATIS 1 JAM REALTIME
   // ===========================================================================
+  let AUTO_SYNC_RUNNING = false;
+  let AUTO_SYNC_COOLDOWN_UNTIL = 0;
+
+  function fmtCountdown(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const r = s % 60;
+    const pad = (n) => String(n).padStart(2, "0");
+    return h > 0 ? `${pad(h)}:${pad(m)}:${pad(r)}` : `${pad(m)}:${pad(r)}`;
+  }
+
+  function updateCountdownTick() {
+    const sync = STATE.syncData;
+    if (!sync?.nextSyncIso) return;
+    const intervalSec = Number(sync.intervalSeconds || 3600);
+    const nextMs = Date.parse(sync.nextSyncIso);
+    const remSec = Math.max(0, Math.ceil((nextMs - Date.now()) / 1000));
+    const elapsedPct = Math.min(100, Math.max(0, ((intervalSec - remSec) / intervalSec) * 100));
+
+    if ($("adm-countdown-clock")) {
+      $("adm-countdown-clock").textContent = AUTO_SYNC_RUNNING
+        ? "Menyinkronkan otomatis..."
+        : `${fmtCountdown(remSec)} lagi`;
+    }
+    if ($("adm-sync-progress")) {
+      $("adm-sync-progress").style.width = `${elapsedPct.toFixed(1)}%`;
+    }
+    if ($("header-sync-text") && STATE.wiupData?.ok) {
+      const wiupN = STATE.wiupData.summary?.totalPolygons || 0;
+      const esdmN = STATE.esdmData?.summary?.totalMinerbaPointsGradeA || 0;
+      $("header-sync-text").textContent = AUTO_SYNC_RUNNING
+        ? "Auto-Sync 1 Jam berjalan..."
+        : `Grade A: ${fmtNum(wiupN)} WIUP • ${fmtNum(esdmN)} ESDM • Auto ${fmtCountdown(remSec)}`;
+    }
+
+    // Trigger otomatis tanpa klik manual begitu countdown 1 jam mencapai 00:00 (dengan backoff 30 dtk)
+    if (remSec <= 0 && !AUTO_SYNC_RUNNING && Date.now() >= AUTO_SYNC_COOLDOWN_UNTIL) {
+      triggerAutomaticHourlySync();
+    }
+  }
+
+  async function triggerAutomaticHourlySync() {
+    if (AUTO_SYNC_RUNNING) return;
+    AUTO_SYNC_RUNNING = true;
+    AUTO_SYNC_COOLDOWN_UNTIL = Date.now() + 30_000;
+    if ($("adm-sync-feedback")) {
+      $("adm-sync-feedback").innerHTML = '<span class="badge badge-info">Auto-Sync 1 Jam</span> Sedang menyinkronkan BIG One Map &amp; Geoportal ESDM ke PostgreSQL/PostGIS secara otomatis...';
+    }
+    updateCountdownTick();
+    try {
+      const resp = await fetch("/api/sync?auto=1", { credentials: "same-origin" });
+      const data = await resp.json();
+      if (data?.ok) {
+        STATE.syncData = data;
+        if (data.autoTriggered) {
+          if ($("adm-sync-feedback")) {
+            $("adm-sync-feedback").innerHTML = `<span class="badge badge-ok">Sinkronisasi Otomatis Selesai</span> ${fmtNum(data.lastAutoRun?.records_fetched || 0)} data resmi diperbarui pada ${esc(fmtWita(data.lastSyncIso))}.`;
+          }
+          showToast("Sinkronisasi otomatis 1 jam selesai — data terbaru dimuat.");
+          await loadCoreBackendData(false);
+        } else {
+          renderAdminView();
+        }
+      }
+    } catch {
+      // retry setelah cooldown 30 detik
+    } finally {
+      AUTO_SYNC_RUNNING = false;
+      updateCountdownTick();
+    }
+  }
+
+  function startHourlyAutoSyncLoop() {
+    if (STATE._syncTimerStarted) return;
+    STATE._syncTimerStarted = true;
+    setInterval(updateCountdownTick, 1000);
+  }
+
   async function fetchAuthAndSync() {
     try {
       const [auth, sync] = await Promise.all([
         fetch("/api/auth-session", { credentials: "same-origin" }).then((r) => r.json()),
-        fetch("/api/sync?info=1", { credentials: "same-origin" }).then((r) => r.json())
+        fetch("/api/sync?auto=1", { credentials: "same-origin" }).then((r) => r.json())
       ]);
       if (auth?.ok) STATE.authState = auth;
       if (sync?.ok) STATE.syncData = sync;
       renderAdminView();
+      renderQualityView();
       renderObservationList();
+      updateCountdownTick();
     } catch {
       // ignore
     }
@@ -1832,12 +1921,35 @@
         ? db.postgisAvailable && db.tablesReady
           ? '<span class="badge badge-ok">PostgreSQL + PostGIS Aktif</span>'
           : '<span class="badge badge-warn">Terhubung — Perlu Migrasi</span>'
-        : '<span class="badge badge-neutral">DATABASE_URL Belum Diatur</span>';
-      $("adm-db-status").innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><strong>${esc(db.provider || "PostgreSQL + PostGIS")}</strong>${badge}</div><div>${esc(db.message)}</div>`;
+        : '<span class="badge badge-err">Koneksi Database Bermasalah</span>';
+
+      const metricsHtml = db.connected
+        ? `<div class="db-metrics-grid">
+            <div class="db-metric-chip"><small>PostGIS</small><strong class="mono">${esc((db.postgisVersion || "3.3").split(" ")[0])}</strong></div>
+            <div class="db-metric-chip"><small>Kab/Kota Seed</small><strong>${fmtNum(db.regencyCount || 30)}</strong></div>
+            <div class="db-metric-chip"><small>WIUP PostGIS</small><strong>${fmtNum(db.persistedWiupCount || 0)}</strong></div>
+            <div class="db-metric-chip"><small>PPKH PostGIS</small><strong>${fmtNum(db.persistedPpkhCount || 0)}</strong></div>
+            <div class="db-metric-chip"><small>Observasi</small><strong>${fmtNum(db.persistedObservationCount || 0)}</strong></div>
+            <div class="db-metric-chip"><small>Log Sinkron</small><strong>${fmtNum(db.persistedImportRunCount || 0)}</strong></div>
+          </div>`
+        : "";
+
+      $("adm-db-status").innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+          <strong>${esc(db.provider || "PostgreSQL + PostGIS")}</strong>
+          ${badge}
+        </div>
+        <div>${esc(db.message)}</div>
+        ${db.pgVersion ? `<div class="small-note mono text-muted">${esc(String(db.pgVersion).split(",")[0])}</div>` : ""}
+        ${metricsHtml}`;
     }
 
     if (sync) {
-      $("adm-cron-info").textContent = `Jadwal Vercel Cron: ${sync.cronSchedule} • Sinkronisasi berikut: ${fmtWita(sync.nextSyncIso)}`;
+      $("adm-cron-info").textContent = `${sync.cronSchedule}`;
+      if ($("adm-last-sync-text")) $("adm-last-sync-text").textContent = sync.lastSyncIso ? fmtWita(sync.lastSyncIso) : "Menjalankan sinkronisasi perdana...";
+      if ($("adm-next-sync-text")) $("adm-next-sync-text").textContent = sync.nextSyncIso ? fmtWita(sync.nextSyncIso) : "—";
+      updateCountdownTick();
+
       const runs = sync.recentRuns || [];
       $("adm-runs-tbody").innerHTML = runs.length
         ? runs
@@ -1845,15 +1957,37 @@
               (r) => `
           <tr>
             <td class="mono">${esc(fmtWita(r.started_at))}</td>
-            <td>${esc(r.trigger_type)}</td>
+            <td><span class="badge ${r.trigger_type === "auto_hourly" ? "badge-ok" : "badge-info"}">${esc(r.trigger_type)}</span></td>
             <td><span class="badge ${r.status === "success" ? "badge-ok" : "badge-warn"}">${esc(r.status)}</span></td>
-            <td>${fmtNum(r.records_fetched)} / ${fmtNum(r.records_rejected)}</td>
+            <td class="mono">${fmtNum(r.records_fetched)} / ${fmtNum(r.records_upserted)} / ${fmtNum(r.records_rejected)}</td>
             <td class="mono">${esc((r.checksum_sha256 || "—").slice(0, 14))}</td>
             <td>${esc(r.triggered_by || "system")}</td>
           </tr>`
             )
             .join("")
-        : '<tr><td colspan="6" class="text-center text-muted">Belum ada catatan sinkronisasi tersimpan (hubungkan DATABASE_URL Neon untuk persistensi log).</td></tr>';
+        : '<tr><td colspan="6" class="text-center text-muted">Menunggu catatan sinkronisasi otomatis pertama...</td></tr>';
+
+      if ($("adm-audit-tbody")) {
+        const audits = sync.auditLogs;
+        if (Array.isArray(audits) && audits.length > 0) {
+          $("adm-audit-tbody").innerHTML = audits
+            .map(
+              (a) => `
+            <tr>
+              <td class="mono">${esc(fmtWita(a.created_at))}</td>
+              <td><strong>${esc(a.actor_id)}</strong></td>
+              <td><span class="badge badge-neutral">${esc(a.actor_role)}</span></td>
+              <td class="mono">${esc(a.action)}</td>
+              <td class="mono">${esc(a.entity_table || "—")} ${a.entity_id ? `(${esc(a.entity_id)})` : ""}</td>
+            </tr>`
+            )
+            .join("");
+        } else if (role === "admin" || role === "verifikator") {
+          $("adm-audit-tbody").innerHTML = '<tr><td colspan="5" class="text-center text-muted">Belum ada catatan audit log.</td></tr>';
+        } else {
+          $("adm-audit-tbody").innerHTML = '<tr><td colspan="5" class="text-center text-muted">Login sebagai Verifikator atau Administrator untuk meninjau log audit sistem.</td></tr>';
+        }
+      }
     }
   }
 
@@ -1973,6 +2107,7 @@
 
     $("btn-refresh-all")?.addEventListener("click", () => loadCoreBackendData(true));
     $("btn-recheck-connectors")?.addEventListener("click", () => loadCoreBackendData(false));
+    $("btn-refresh-db")?.addEventListener("click", fetchAuthAndSync);
     $("btn-refresh-news")?.addEventListener("click", fetchLiveNews);
 
     $("f-province")?.addEventListener("change", () => { updateCascadingRegencies("f-province", "f-regency"); renderAdminLayer(); renderMapLayers(); });
@@ -2153,6 +2288,7 @@
     renderAnalytics();
     renderQualityView();
     renderAdminView();
+    startHourlyAutoSyncLoop();
     loadCoreBackendData(false);
   }
 

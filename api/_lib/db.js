@@ -83,11 +83,13 @@ async function checkDatabaseHealth() {
         wiupTableReady,
         regencyCount: h?.regencyCount || 0,
         persistedWiupCount: h?.wiupCount || 0,
+        persistedPpkhCount: h?.ppkhCount || 0,
         persistedObservationCount: h?.observationCount || 0,
         persistedImportRunCount: h?.importRunCount || 0,
+        lastSyncAt: h?.lastSyncAt || null,
         status: tablesReady && h?.postgisVersion ? "aktif" : "perlu_migrasi",
         message:
-          `Terhubung ke Supabase PostgreSQL + PostGIS (${h?.postgisVersion || "PostGIS"}). ${h?.regencyCount || 0} kab/kota seed, ${h?.wiupCount || 0} poligon WIUP tersimpan, ${h?.observationCount || 0} observasi, ${h?.importRunCount || 0} log sinkronisasi.`
+          `Terhubung ke Supabase PostgreSQL + PostGIS (${h?.postgisVersion || "PostGIS"}). ${h?.regencyCount || 0} kab/kota seed, ${h?.wiupCount || 0} poligon WIUP + ${h?.ppkhCount || 0} PPKH tersimpan, ${h?.observationCount || 0} observasi, ${h?.importRunCount || 0} riwayat sinkronisasi.`
       };
     } catch (err) {
       return {
@@ -420,10 +422,44 @@ async function fetchRecentAuditLogs(limit = 25) {
   }
 }
 
+async function persistOfficialPpkhBatch(records) {
+  if (!Array.isArray(records) || records.length === 0) return { persisted: false, upserted: 0 };
+  if (hasSupabaseGateway() && process.env.SUPABASE_GATEWAY_SECRET) {
+    try {
+      const clean = records.map(({ _bbox, ...rest }) => rest);
+      const res = await callSupabaseRpc("gis_upsert_ppkh_batch", {
+        p_secret: process.env.SUPABASE_GATEWAY_SECRET,
+        p_items: clean
+      });
+      return { persisted: Boolean(res?.persisted), upserted: Number(res?.upserted || 0) };
+    } catch (err) {
+      return { persisted: false, upserted: 0, error: String(err?.message || err) };
+    }
+  }
+  return { persisted: false, upserted: 0 };
+}
+
+async function updateConnectorStats(updates) {
+  if (!Array.isArray(updates) || updates.length === 0) return { updated: 0 };
+  if (hasSupabaseGateway() && process.env.SUPABASE_GATEWAY_SECRET) {
+    try {
+      return await callSupabaseRpc("gis_update_connector_stats", {
+        p_secret: process.env.SUPABASE_GATEWAY_SECRET,
+        p_updates: updates
+      });
+    } catch {
+      return { updated: 0 };
+    }
+  }
+  return { updated: 0 };
+}
+
 module.exports = {
   getSqlClient,
   checkDatabaseHealth,
   persistOfficialWiupBatch,
+  persistOfficialPpkhBatch,
+  updateConnectorStats,
   listServerObservations,
   persistObservation,
   updateObservationVerification,

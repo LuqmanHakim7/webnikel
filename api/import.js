@@ -106,7 +106,7 @@ module.exports = async (req, res) => {
   if (mode === "commit") {
     const sql = getSqlClient();
     if (!sql) {
-      dbNote = "Validasi lulus, tetapi DATABASE_URL Neon belum dikonfigurasi sehingga data belum disimpan ke tabel PostGIS.";
+      dbNote = "Validasi lulus, tetapi database PostgreSQL/PostGIS belum dikonfigurasi sehingga data belum disimpan permanen.";
     } else {
       await logAuditEvent({
         actorId: actor.actorId,
@@ -118,7 +118,7 @@ module.exports = async (req, res) => {
         ipHash: getClientIpHash(req)
       });
       persisted = true;
-      dbNote = "Validasi lulus dan tercatat dalam audit log Neon PostgreSQL (siap diverifikasi verifikator).";
+      dbNote = "Validasi lulus dan tercatat dalam audit log PostgreSQL + PostGIS (siap diverifikasi verifikator).";
     }
   }
 

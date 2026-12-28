@@ -48,7 +48,7 @@ const ENDPOINTS = {
 // In-memory last-valid snapshot cache (hangat selama instance serverless aktif)
 let ADMIN_CACHE = null;
 let ESDM_CACHE = null;
-const CACHE_TTL_MS = 1000 * 60 * 30; // 30 menit
+const CACHE_TTL_MS = 1000 * 60 * 60; // 60 menit (selaras siklus auto-sync 1 jam)
 
 function esriRingsToMultiPolygonCoords(rings, toleranceDeg = 0.0022) {
   if (!Array.isArray(rings) || rings.length === 0) return [];

@@ -764,7 +764,7 @@
                 <textarea id="obs-notes" rows="2" class="form-control" required placeholder="Citra yang dibandingkan, tanggal, kondisi awan, dan ciri perubahan lahan..."></textarea>
               </div>
               <button type="submit" class="btn btn-primary btn-sm">Kirim ke Server Observasi (Belum Diverifikasi)</button>
-              <p id="obs-storage-notice" class="form-help">Penyimpanan lintas perangkat melalui endpoint server <code>/api/observations</code> (Neon PostgreSQL/PostGIS saat DATABASE_URL dikonfigurasi, bukan localStorage browser).</p>
+              <p id="obs-storage-notice" class="form-help">Penyimpanan lintas perangkat permanen melalui endpoint server <code>/api/observations</code> (PostgreSQL + PostGIS, bukan localStorage browser).</p>
             </form>
 
             <h4 class="mini-heading">Daftar Observasi Tercatat</h4>
@@ -1007,8 +1007,8 @@
       <div class="page-container">
         <div class="page-head">
           <div>
-            <h2 id="adm-heading" class="page-title">Administrasi, Database Neon/PostGIS &amp; Impor Terverifikasi</h2>
-            <p class="page-desc">Pengelolaan peran akses, monitoring database Neon PostgreSQL + PostGIS, pemicu sinkronisasi resmi, validasi impor GeoJSON WIUP, dan log audit.</p>
+            <h2 id="adm-heading" class="page-title">Administrasi, Database PostgreSQL/PostGIS &amp; Sinkronisasi Otomatis</h2>
+            <p class="page-desc">Pengelolaan peran akses, monitoring database PostgreSQL + PostGIS aktif, orkestrator sinkronisasi otomatis tiap 1 jam, validasi impor GeoJSON WIUP, dan log audit.</p>
           </div>
         </div>
 
@@ -1028,9 +1028,9 @@
               <span class="badge badge-ok">Admin: Penuh</span>
             </div>
             <div class="form-group" style="margin-top: 12px;">
-              <label for="adm-token-input" class="form-label">Token Otorisasi Server (Opsional — ADMIN_API_TOKEN / OPERATOR_API_TOKEN)</label>
+              <label for="adm-token-input" class="form-label">Token Otorisasi Server (Opsional — ADMIN_API_TOKEN / VERIFIER_API_TOKEN / OPERATOR_API_TOKEN)</label>
               <div class="input-action-row">
-                <input id="adm-token-input" type="password" class="form-control mono" placeholder="Masukkan token server bila Anda admin/operator..." autocomplete="off" />
+                <input id="adm-token-input" type="password" class="form-control mono" placeholder="Masukkan token server bila Anda admin/verifikator/operator..." autocomplete="off" />
                 <button id="btn-apply-token" class="btn btn-primary btn-sm" type="button">Verifikasi Token</button>
                 <button id="btn-clear-token" class="btn btn-ghost btn-sm" type="button">Keluar</button>
               </div>
@@ -1038,31 +1038,57 @@
             <div id="adm-auth-msg" class="small-note text-muted"></div>
           </section>
 
-          <!-- Status Neon PostgreSQL + PostGIS -->
+          <!-- Status Database PostgreSQL + PostGIS -->
           <section class="card">
             <div class="card-head">
               <div>
-                <h3 class="card-title">Status Database Neon PostgreSQL + PostGIS</h3>
-                <p class="card-sub">Pemeriksaan langsung ekstensi PostGIS dan 21 tabel skema produksi.</p>
+                <h3 class="card-title">Status Database PostgreSQL + PostGIS</h3>
+                <p class="card-sub">Pemeriksaan langsung koneksi database, ekstensi PostGIS, 30 kab/kota seed, dan poligon WIUP/PPKH tersimpan.</p>
               </div>
+              <button id="btn-refresh-db" class="btn btn-outline btn-xs" type="button">Cek Ulang DB</button>
             </div>
-            <div id="adm-db-status" class="db-status-box">Memeriksa koneksi database...</div>
+            <div id="adm-db-status" class="db-status-box">Memeriksa koneksi database PostgreSQL + PostGIS...</div>
             <div class="code-hint">
-              <strong>File Migrasi Siap Pakai di Repositori:</strong>
-              <code>db/001_schema_postgis.sql</code>, <code>db/002_seed_reference.sql</code>, &amp; <code>db/003_sync_wiup_and_legal_status.sql</code> (poligon WIUP/PPKH Grade A, 6 status hukum terpisah, dan penyimpanan observasi lintas perangkat).
+              <strong>Migrasi PostGIS Terpasang:</strong>
+              <code>001_schema_postgis</code>, <code>002_seed_reference</code>, <code>003_sync_wiup_and_legal_status</code>, <code>004_secure_postgis_gateway_rpc</code>, <code>005_fix_wiup_multipolygon_extract</code>, &amp; <code>006_auto_hourly_sync_and_ppkh</code>.
             </div>
           </section>
         </div>
 
-        <!-- Sinkronisasi Otomatis & Riwayat Job -->
+        <!-- Orkestrator Sinkronisasi Otomatis 1 Jam & Riwayat Job -->
         <div class="card">
           <div class="card-head">
             <div>
+              <div class="badge-row">
+                <span class="badge badge-ok"><span class="live-pulse-dot"></span> SINKRONISASI OTOMATIS AKTIF (TIAP 1 JAM)</span>
+                <span class="badge badge-info" id="adm-sync-mode-badge">Tanpa Perlu Klik Manual</span>
+              </div>
               <h3 class="card-title">Orkestrator Sinkronisasi Otomatis (/api/sync)</h3>
-              <p class="card-sub" id="adm-cron-info">Jadwal Vercel Cron: Harian 02:00 UTC (10:00 WITA)</p>
+              <p class="card-sub" id="adm-cron-info">Otomatis menyinkronkan BIG One Map (413 WIUP + PPKH + WKP) &amp; Geoportal ESDM ke PostGIS setiap 1 jam sekali + Cron Harian 02:00 UTC.</p>
             </div>
-            <button id="btn-trigger-sync" class="btn btn-primary btn-sm" type="button">Jalankan Sinkronisasi Manual</button>
+            <button id="btn-trigger-sync" class="btn btn-outline btn-sm" type="button" title="Opsional: paksa sinkron sebelum 1 jam (khusus Admin/Operator)">Paksa Sinkron Sekarang (Admin)</button>
           </div>
+
+          <div class="auto-sync-meter" role="status" aria-live="polite">
+            <div class="auto-sync-stats">
+              <div>
+                <span class="meter-label">Sinkronisasi Terakhir</span>
+                <strong id="adm-last-sync-text" class="mono">Memuat...</strong>
+              </div>
+              <div>
+                <span class="meter-label">Update Otomatis Berikutnya (Realtime 1 Jam)</span>
+                <strong id="adm-countdown-clock" class="mono countdown-value">Memuat...</strong>
+              </div>
+              <div>
+                <span class="meter-label">Jadwal Berikutnya (WITA)</span>
+                <strong id="adm-next-sync-text" class="mono">—</strong>
+              </div>
+            </div>
+            <div class="sync-progress-track" aria-label="Progres siklus sinkronisasi 1 jam">
+              <div id="adm-sync-progress" class="sync-progress-fill" style="width: 0%;"></div>
+            </div>
+          </div>
+
           <div id="adm-sync-feedback" class="small-note"></div>
           <div class="table-responsive">
             <table class="data-table">
@@ -1071,13 +1097,39 @@
                   <th>Waktu Mulai</th>
                   <th>Pemicu</th>
                   <th>Status</th>
-                  <th>Diambil / Ditolak</th>
+                  <th>Diambil / Disimpan / Ditolak</th>
                   <th>Checksum SHA-256</th>
                   <th>Pelaku</th>
                 </tr>
               </thead>
               <tbody id="adm-runs-tbody">
                 <tr><td colspan="6" class="text-center text-muted">Memuat riwayat sinkronisasi...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Log Audit Sistem (Admin / Verifikator) -->
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3 class="card-title">Log Audit Sistem (PostgreSQL)</h3>
+              <p class="card-sub">Mencatat seluruh login peran, sinkronisasi otomatis/manual, impor GeoJSON, dan verifikasi observasi. Tampil penuh bagi Verifikator &amp; Administrator.</p>
+            </div>
+          </div>
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Waktu</th>
+                  <th>Aktor</th>
+                  <th>Peran</th>
+                  <th>Aksi</th>
+                  <th>Tabel &amp; Entitas</th>
+                </tr>
+              </thead>
+              <tbody id="adm-audit-tbody">
+                <tr><td colspan="5" class="text-center text-muted">Login sebagai Verifikator atau Administrator untuk meninjau log audit sistem.</td></tr>
               </tbody>
             </table>
           </div>

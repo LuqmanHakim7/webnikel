@@ -58,14 +58,11 @@ async function probeEndpoint(url, timeoutMs = 5000) {
 }
 
 module.exports = async (req, res) => {
-  setSecurityHeaders(res, "s-maxage=180, stale-while-revalidate=360");
+  setSecurityHeaders(res, "s-maxage=30, stale-while-revalidate=60");
   if (req.method === "OPTIONS") return res.status(200).end();
 
   const now = new Date();
-  const nextCron = new Date(now);
-  nextCron.setUTCHours(2, 0, 0, 0);
-  if (nextCron <= now) nextCron.setUTCDate(nextCron.getUTCDate() + 1);
-  const cronText = "Harian 02:00 UTC (10:00 WITA) via Vercel Cron";
+  const cronText = "Otomatis setiap 1 jam (Auto-Sync Engine) + Cron Harian 02:00 UTC (10:00 WITA)";
 
   // Ambil metrik aktual dari cache/konektor server + probe endpoint ringan secara paralel
   const [
@@ -322,11 +319,15 @@ module.exports = async (req, res) => {
     }
   ];
 
+  const lastSyncMs = database?.lastSyncAt ? Date.parse(database.lastSyncAt) : 0;
+  const nextAutoMs = lastSyncMs > 0 ? Math.max(Date.now(), lastSyncMs + 3600 * 1000) : Date.now();
+
   return res.status(200).json({
     ok: true,
     serverTimeIso: now.toISOString(),
     witaTime: formatWita(now),
-    nextScheduledSyncIso: nextCron.toISOString(),
+    lastSyncIso: database?.lastSyncAt || null,
+    nextScheduledSyncIso: new Date(nextAutoMs).toISOString(),
     syncSchedule: cronText,
     activeCount: services.filter((s) => s.healthStatus === "aktif").length,
     authRequiredCount: services.filter((s) => s.healthStatus === "memerlukan_autentikasi").length,
