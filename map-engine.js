@@ -129,12 +129,13 @@
   // ENGINE 2: LEAFLET HYBRID SATELLITE (SANCTIONED PUBLIC BASEMAPS)
   // ===========================================================================
   function createLeafletAdapter(containerId, callbacks) {
-    const canvasRenderer = L.canvas({ padding: 0.5 });
+    const svgRenderer = L.svg({ padding: 0.5 });
     const map = L.map(containerId, {
       center: [DEFAULT_FOCUS.lat, DEFAULT_FOCUS.lng],
       zoom: DEFAULT_FOCUS.zoom,
       zoomControl: true,
-      preferCanvas: true,
+      preferCanvas: false,
+      renderer: svgRenderer,
       maxZoom: 19
     });
 
@@ -214,7 +215,22 @@
     });
 
     function openInfoWindow(lat, lng, html) {
-      popup.setLatLng([lat, lng]).setContent(html).openOn(map);
+      setTimeout(() => {
+        popup.setLatLng([lat, lng]).setContent(html).openOn(map);
+      }, 0);
+    }
+
+    function bindPolyClick(layer, getInfoFn) {
+      layer.on("click", (ev) => {
+        L.DomEvent.stopPropagation(ev);
+        if (ev.originalEvent) L.DomEvent.stopPropagation(ev.originalEvent);
+        if (callbacks.isInspectMode && callbacks.isInspectMode()) {
+          callbacks.onMapClick && callbacks.onMapClick(ev.latlng.lat, ev.latlng.lng);
+          return;
+        }
+        const info = getInfoFn();
+        openInfoWindow(ev.latlng.lat, ev.latlng.lng, buildInfoWindowHtml(info));
+      });
     }
 
     return {
@@ -250,9 +266,11 @@
         L.geoJSON(
           { type: "FeatureCollection", features },
           {
-            renderer: canvasRenderer,
+            renderer: svgRenderer,
             interactive: false, // tidak menghalangi klik poligon WIUP/Lahan Warga di atasnya
             style: (feat) => ({
+              renderer: svgRenderer,
+              interactive: false,
               color: feat.properties.province === "Sulawesi Tengah" ? "#38bdf8" : "#60a5fa",
               weight: highlightRegency && feat.properties.regency === highlightRegency ? 2.2 : 1.1,
               opacity: 0.75,
@@ -268,32 +286,32 @@
         if (!records?.length) return;
         for (const w of records) {
           const st = wiupStyleFor(w);
+          const baseStyle = {
+            renderer: svgRenderer,
+            interactive: true,
+            color: st.strokeColor,
+            weight: st.strokeWeight,
+            opacity: st.strokeOpacity,
+            fillColor: st.fillColor,
+            fillOpacity: st.fillOpacity
+          };
           const poly = L.geoJSON(
             { type: "Feature", properties: { id: w.id }, geometry: w.geometry },
             {
-              renderer: canvasRenderer,
-              style: {
-                color: st.strokeColor,
-                weight: st.strokeWeight,
-                opacity: st.strokeOpacity,
-                fillColor: st.fillColor,
-                fillOpacity: st.fillOpacity
+              renderer: svgRenderer,
+              interactive: true,
+              style: baseStyle,
+              onEachFeature: (_feat, layer) => {
+                layer.bindTooltip(
+                  `<strong>${escHtml(w.companyName)}</strong><br/>WIUP Resmi (Grade A) • ${escHtml(w.commodity)}`,
+                  { sticky: true, direction: "top" }
+                );
+                layer.on("mouseover", () => layer.setStyle({ weight: 2.8, fillOpacity: 0.24 }));
+                layer.on("mouseout", () => layer.setStyle({ weight: st.strokeWeight, fillOpacity: st.fillOpacity }));
+                bindPolyClick(layer, () => onClickInfo(w));
               }
             }
           );
-          poly.bindTooltip(
-            `<strong>${escHtml(w.companyName)}</strong><br/>WIUP Resmi (Grade A) • ${escHtml(w.commodity)}`,
-            { sticky: true, direction: "top" }
-          );
-          poly.on("click", (ev) => {
-            L.DomEvent.stopPropagation(ev);
-            if (callbacks.isInspectMode && callbacks.isInspectMode()) {
-              callbacks.onMapClick && callbacks.onMapClick(ev.latlng.lat, ev.latlng.lng);
-              return;
-            }
-            const info = onClickInfo(w);
-            openInfoWindow(ev.latlng.lat, ev.latlng.lng, buildInfoWindowHtml(info));
-          });
           poly.addTo(layers.wiup);
         }
       },
@@ -305,26 +323,23 @@
           const poly = L.geoJSON(
             { type: "Feature", properties: { id: p.id }, geometry: p.geometry },
             {
-              renderer: canvasRenderer,
+              renderer: svgRenderer,
+              interactive: true,
               style: {
+                renderer: svgRenderer,
+                interactive: true,
                 color: "#c084fc",
                 weight: 2,
                 opacity: 0.95,
                 fillColor: "#a855f7",
                 fillOpacity: 0.14
+              },
+              onEachFeature: (_feat, layer) => {
+                layer.bindTooltip(`<strong>PPKH Resmi (Grade A): ${escHtml(p.holderName)}</strong>`, { sticky: true });
+                bindPolyClick(layer, () => onClickInfo(p));
               }
             }
           );
-          poly.bindTooltip(`<strong>PPKH Resmi (Grade A): ${escHtml(p.holderName)}</strong>`, { sticky: true });
-          poly.on("click", (ev) => {
-            L.DomEvent.stopPropagation(ev);
-            if (callbacks.isInspectMode && callbacks.isInspectMode()) {
-              callbacks.onMapClick && callbacks.onMapClick(ev.latlng.lat, ev.latlng.lng);
-              return;
-            }
-            const info = onClickInfo(p);
-            openInfoWindow(ev.latlng.lat, ev.latlng.lng, buildInfoWindowHtml(info));
-          });
           poly.addTo(layers.ppkh);
         }
       },
@@ -334,8 +349,11 @@
         layers.communityLand.clearLayers();
         if (!visible || !geojsonFC?.features?.length) return;
         L.geoJSON(geojsonFC, {
-          renderer: canvasRenderer,
+          renderer: svgRenderer,
+          interactive: true,
           style: {
+            renderer: svgRenderer,
+            interactive: true,
             color: "#16a34a",
             weight: 2,
             opacity: 0.95,
@@ -345,15 +363,7 @@
           onEachFeature: (feat, layer) => {
             const name = feat.properties?.nama || feat.properties?.name || feat.properties?.pemilik || "Bidang Lahan Warga";
             layer.bindTooltip(`<strong>[LAHAN WARGA]</strong> ${escHtml(name)}`, { sticky: true });
-            layer.on("click", (ev) => {
-              L.DomEvent.stopPropagation(ev);
-              if (callbacks.isInspectMode && callbacks.isInspectMode()) {
-                callbacks.onMapClick && callbacks.onMapClick(ev.latlng.lat, ev.latlng.lng);
-                return;
-              }
-              const info = onClickInfo(feat);
-              openInfoWindow(ev.latlng.lat, ev.latlng.lng, buildInfoWindowHtml(info));
-            });
+            bindPolyClick(layer, () => onClickInfo(feat));
           }
         }).addTo(layers.communityLand);
       },
@@ -363,7 +373,8 @@
         if (!visible || !items?.length) return;
         for (const item of items) {
           const poly = L.polygon(item.ringLatLng, {
-            renderer: canvasRenderer,
+            renderer: svgRenderer,
+            interactive: true,
             color: "#f59e0b",
             weight: 2,
             dashArray: "7 5",
@@ -371,15 +382,7 @@
             fillOpacity: 0.1
           });
           poly.bindTooltip(`<strong>[ILUSTRASI GRADE E — BUKAN BATAS RESMI]</strong><br/>${escHtml(item.permit.companyName)}`, { sticky: true });
-          poly.on("click", (ev) => {
-            L.DomEvent.stopPropagation(ev);
-            if (callbacks.isInspectMode && callbacks.isInspectMode()) {
-              callbacks.onMapClick && callbacks.onMapClick(ev.latlng.lat, ev.latlng.lng);
-              return;
-            }
-            const info = onClickInfo(item.permit, item.blok);
-            openInfoWindow(ev.latlng.lat, ev.latlng.lng, buildInfoWindowHtml(info));
-          });
+          bindPolyClick(poly, () => onClickInfo(item.permit, item.blok));
           poly.addTo(layers.gradeE);
         }
       },
@@ -396,27 +399,31 @@
         for (const w of wkp || []) {
           const poly = L.geoJSON(
             { type: "Feature", properties: { id: w.id }, geometry: w.geometry },
-            { renderer: canvasRenderer, style: { color: "#fb7185", weight: 2, fillColor: "#e11d48", fillOpacity: 0.14 } }
+            {
+              renderer: svgRenderer,
+              interactive: true,
+              style: { renderer: svgRenderer, interactive: true, color: "#fb7185", weight: 2, fillColor: "#e11d48", fillOpacity: 0.14 },
+              onEachFeature: (_feat, layer) => {
+                layer.bindTooltip(`<strong>WKP Panas Bumi (Non-Minerba): ${escHtml(w.name)}</strong>`);
+                bindPolyClick(layer, () => handlers.onWkpClick(w));
+              }
+            }
           );
-          poly.bindTooltip(`<strong>WKP Panas Bumi (Non-Minerba): ${escHtml(w.name)}</strong>`);
-          poly.on("click", (ev) => {
-            L.DomEvent.stopPropagation(ev);
-            const info = handlers.onWkpClick(w);
-            openInfoWindow(ev.latlng.lat, ev.latlng.lng, buildInfoWindowHtml(info));
-          });
           poly.addTo(layers.energy);
         }
         for (const mg of wkMigas || []) {
           const poly = L.geoJSON(
             { type: "Feature", properties: { id: mg.id }, geometry: mg.geometry },
-            { renderer: canvasRenderer, style: { color: "#f43f5e", weight: 2, dashArray: "6 4", fillColor: "#fb7185", fillOpacity: 0.12 } }
+            {
+              renderer: svgRenderer,
+              interactive: true,
+              style: { renderer: svgRenderer, interactive: true, color: "#f43f5e", weight: 2, dashArray: "6 4", fillColor: "#fb7185", fillOpacity: 0.12 },
+              onEachFeature: (_feat, layer) => {
+                layer.bindTooltip(`<strong>WK Migas (Non-Minerba): ${escHtml(mg.name)}</strong>`);
+                bindPolyClick(layer, () => handlers.onMigasClick(mg));
+              }
+            }
           );
-          poly.bindTooltip(`<strong>WK Migas (Non-Minerba): ${escHtml(mg.name)}</strong>`);
-          poly.on("click", (ev) => {
-            L.DomEvent.stopPropagation(ev);
-            const info = handlers.onMigasClick(mg);
-            openInfoWindow(ev.latlng.lat, ev.latlng.lng, buildInfoWindowHtml(info));
-          });
           poly.addTo(layers.energy);
         }
       },
